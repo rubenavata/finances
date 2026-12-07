@@ -281,6 +281,7 @@ const Store = (() => {
       if (env.salt !== Vault.toB64(salt)) throw Object.assign(new Error('La contrasenya s’ha canviat en un altre dispositiu. Entra amb la nova.'), { bloquejar: true });
       state = migrate(await Vault.decrypt(key, env));
       darrer = env;
+      csvSha = null; // l'estat nou potser no té el CSV importat: es torna a comprovar
       return true;
     },
 
