@@ -537,3 +537,46 @@ body {
 .deutor-imp { text-align: right; }
 .deutor-imp strong { color: var(--accent); }
 @media (max-width: 520px) { .deutors-list li { grid-template-columns: 1fr auto; } .deutors-list .chip { grid-column: 1 / -1; justify-self: start; } }
+
+/* ---------- Aspecte d'app ---------- */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { -webkit-tap-highlight-color: transparent; }
+.nav svg { display: none; }
+
+@media (max-width: 860px) {
+  html, body { overscroll-behavior: none; }
+  body { touch-action: manipulation; } /* sense zoom de doble toc */
+  input, select, textarea { font-size: 16px; } /* l'iPhone no fa zoom en tocar un camp */
+  .nav, .lock-btn, .btn-primary, .btn-ghost, .btn-danger, .seg { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+  /* Franja de l'hora: el contingut hi passa per sota sense barrejar-s'hi */
+  body::before {
+    content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px);
+    background: var(--bg); z-index: 30;
+  }
+
+  /* Barra de pestanyes a baix, com una app */
+  .nav {
+    position: fixed; top: auto; left: 0; right: 0; bottom: 0; height: auto; z-index: 20;
+    flex-direction: row; align-items: stretch; gap: 0; overflow: visible;
+    padding: 6px max(6px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px));
+    border: 0; border-top: 1px solid var(--line); background: rgba(11, 13, 16, .82);
+  }
+  .nav nav { flex: 5; flex-direction: row; gap: 0; }
+  .nav nav a, .lock-btn {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 5px 0; margin: 0; border: 0; border-radius: 10px; background: transparent;
+    font-size: 10.5px; font-weight: 500; letter-spacing: 0; color: var(--muted); min-width: 0;
+  }
+  .nav nav a:hover, .nav nav a.active { background: transparent; }
+  .nav nav a.active { color: var(--accent); }
+  .nav svg { display: block; width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .nav nav a:active, .lock-btn:active { opacity: .6; }
+
+  .page {
+    padding: calc(env(safe-area-inset-top, 0px) + 20px) max(16px, env(safe-area-inset-right, 0px))
+      calc(96px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  }
+  .lock { padding: calc(env(safe-area-inset-top, 0px) + 24px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px); }
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}

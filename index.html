@@ -2,7 +2,7 @@
 <html lang="ca">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com; form-action 'none'; object-src 'none'; frame-src 'none'">
   <title>Finances</title>
@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Finances">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0b0d10">
-  <link rel="stylesheet" href="css/styles.css?v=18">
+  <link rel="stylesheet" href="css/styles.css?v=19">
 </head>
 <body>
   <canvas id="bg" aria-hidden="true"></canvas>
@@ -26,28 +26,29 @@
     <aside class="nav">
       <div class="brand">Ruben<span>Blasco</span></div>
       <nav>
-        <a href="#resum" data-nav="resum">Resum</a>
-        <a href="#moviments" data-nav="moviments">Moviments</a>
-        <a href="#patrimoni" data-nav="patrimoni">Patrimoni</a>
-        <a href="#fiscal" data-nav="fiscal">Fiscal</a>
-        <a href="#ajustos" data-nav="ajustos">Ajustos</a>
+        <!-- Les icones només es veuen a la barra de pestanyes del mòbil -->
+        <a href="#resum" data-nav="resum"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/></svg><span>Resum</span></a>
+        <a href="#moviments" data-nav="moviments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4M3.5 7.5 7 4l3.5 3.5"/><path d="M17 4v16M13.5 16.5 17 20l3.5-3.5"/></svg><span>Moviments</span></a>
+        <a href="#patrimoni" data-nav="patrimoni"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18"/><path d="M15 15h3"/></svg><span>Patrimoni</span></a>
+        <a href="#fiscal" data-nav="fiscal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h6"/></svg><span>Fiscal</span></a>
+        <a href="#ajustos" data-nav="ajustos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Ajustos</span></a>
       </nav>
-      <button type="button" class="btn-ghost lock-btn" data-lock>Bloquejar</button>
+      <button type="button" class="btn-ghost lock-btn" data-lock><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg><span>Bloquejar</span></button>
     </aside>
     <main id="view"></main>
   </div>
 
   <div id="toast" class="toast" role="status" hidden></div>
 
-  <script src="js/format.js?v=18"></script>
-  <script src="js/crypto.js?v=18"></script>
-  <script src="js/remot.js?v=18"></script>
-  <script src="js/faceid.js?v=18"></script>
-  <script src="js/fiscal.js?v=18"></script>
-  <script src="js/store.js?v=18"></script>
-  <script src="js/charts.js?v=18"></script>
-  <script src="js/views.js?v=18"></script>
-  <script src="js/fx.js?v=18"></script>
-  <script src="js/app.js?v=18"></script>
+  <script src="js/format.js?v=19"></script>
+  <script src="js/crypto.js?v=19"></script>
+  <script src="js/remot.js?v=19"></script>
+  <script src="js/faceid.js?v=19"></script>
+  <script src="js/fiscal.js?v=19"></script>
+  <script src="js/store.js?v=19"></script>
+  <script src="js/charts.js?v=19"></script>
+  <script src="js/views.js?v=19"></script>
+  <script src="js/fx.js?v=19"></script>
+  <script src="js/app.js?v=19"></script>
 </body>
 </html>

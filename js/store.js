@@ -279,7 +279,11 @@ const Store = (() => {
       const env = await Remot.llegir(VAULT);
       if (!env || Remot.sha(VAULT) === abans) return false;
       if (env.salt !== Vault.toB64(salt)) throw Object.assign(new Error('La contrasenya s’ha canviat en un altre dispositiu. Entra amb la nova.'), { bloquejar: true });
-      state = migrate(await Vault.decrypt(key, env));
+      // Es reemplaça el contingut del mateix objecte: les pantalles obertes hi tenen referències
+      // i, si en creéssim un de nou, el que s'hi fes es perdria en desar.
+      const nou = migrate(await Vault.decrypt(key, env));
+      Object.keys(state).forEach(k => delete state[k]);
+      Object.assign(state, nou);
       darrer = env;
       csvSha = null; // l'estat nou potser no té el CSV importat: es torna a comprovar
       return true;
