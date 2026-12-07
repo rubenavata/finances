@@ -79,7 +79,15 @@
   }
   let ultimToc = 0;
 
-  function lock(msg = '') {
+  // Face ID automàtic: en obrir l'app i en tornar-hi amb la pantalla bloquejada.
+  let faceIdSol = true, demanarFaceId = null;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { faceIdSol = true; return; }
+    if (faceIdSol && !lockEl.hidden && demanarFaceId) { faceIdSol = false; setTimeout(demanarFaceId, 250); }
+  });
+
+  function lock(msg = '', manual = false) {
+    if (manual) faceIdSol = false; // l'has bloquejat tu: no el tornem a demanar fins que tornis a l'app
     Store.lock();
     ultimaRuta = null;
     clearTimeout(idle);
@@ -123,7 +131,8 @@
       render();
     };
 
-    bio?.addEventListener('click', async () => {
+    const ambFaceId = async auto => {
+      if (!bio || bio.disabled) return;
       err.textContent = '';
       bio.disabled = true;
       bio.textContent = 'Obrint…';
@@ -132,11 +141,18 @@
         await entrar();
       } catch (ex) {
         if (ex.caducat) Bio.desactivar();
-        err.textContent = ex.name === 'NotAllowedError' ? 'Face ID cancel·lat. Torna-ho a provar o entra amb la contrasenya.' : (ex.message || 'No s’ha pogut obrir amb Face ID.');
+        // Si s'ha demanat sol i el mòbil no ho ha deixat (o l'has cancel·lat), no molestem: queda el botó.
+        if (!(auto && ex.name === 'NotAllowedError')) {
+          err.textContent = ex.name === 'NotAllowedError' ? 'Face ID cancel·lat. Torna-ho a provar o entra amb la contrasenya.' : (ex.message || 'No s’ha pogut obrir amb Face ID.');
+        }
         bio.disabled = false;
         bio.textContent = 'Entrar amb Face ID';
       }
-    });
+    };
+    bio?.addEventListener('click', () => ambFaceId(false));
+    demanarFaceId = () => ambFaceId(true);
+    // Face ID directe en obrir l'app o en tornar-hi (no just després de bloquejar a mà).
+    if (bio && faceIdSol && !document.hidden) { faceIdSol = false; setTimeout(demanarFaceId, 250); }
 
     form.addEventListener('submit', async e => {
       e.preventDefault();
@@ -195,7 +211,7 @@
     }, 250);
   });
   ['pointerdown', 'keydown', 'scroll'].forEach(ev => window.addEventListener(ev, resetIdle, { passive: true }));
-  $('[data-lock]').addEventListener('click', () => lock());
+  $('[data-lock]').addEventListener('click', () => lock('', true));
   // Si la pestanya ja estava desbloquejada fa poc, no tornem a demanar la contrasenya.
   Store.resume().then(async ok => {
     if (!ok) return showLock();
