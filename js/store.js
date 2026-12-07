@@ -300,17 +300,25 @@ const Store = (() => {
     async resume() {
       const sv = sess.get();
       if (!sv || !sv.tok || sv.exp < Date.now() || !Remot.connectat()) { sess.del(); return false; }
-      try {
-        Remot.token = sv.tok;
-        const env = await Remot.llegir(VAULT);
-        if (!env || env.salt !== sv.salt) throw new Error();
-        const k = await Vault.importKey(sv.k);
-        state = migrate(await Vault.decrypt(k, env));
-        key = k; salt = Vault.fromB64(env.salt); darrer = env; csvSha = null;
-        return true;
-      } catch { sess.del(); Remot.token = null; return false; }
+      try { await this.obrirAmbClau({ k: sv.k, salt: sv.salt, tok: sv.tok }); return true; }
+      catch { sess.del(); return false; }
     },
     touch: minuts => guardarSessio(minuts),
+
+    // Per a Face ID: la clau de les dades (no la contrasenya), la seva sal i el codi d'accés.
+    material: async () => ({ k: await Vault.exportKey(key), salt: Vault.toB64(salt), tok: Remot.token }),
+
+    async obrirAmbClau({ k, salt: s, tok }) {
+      Remot.token = tok;
+      try {
+        const env = await Remot.llegir(VAULT);
+        if (!env) throw new Error('No hi ha dades al núvol.');
+        if (env.salt !== s) throw Object.assign(new Error('La contrasenya ha canviat. Entra amb la contrasenya i torna a activar Face ID a Ajustos.'), { caducat: true });
+        const ck = await Vault.importKey(k);
+        state = migrate(await Vault.decrypt(ck, env));
+        key = ck; salt = Vault.fromB64(env.salt); darrer = env; csvSha = null;
+      } catch (e) { Remot.token = null; throw e; }
+    },
 
     async changePassword(actual, nova) {
       const k = await Vault.deriveKey(actual, salt, darrer.iter || Vault.ITER);
@@ -320,6 +328,7 @@ const Store = (() => {
       key = await Vault.deriveKey(nova, salt, Vault.ITER, true);
       try { await this.save(); } catch (e) { salt = sAnt; key = kAnt; throw e; }
       await Remot.guardarToken(nova);
+      Bio.desactivar(); // la clau desada amb Face ID ja no obre les dades noves
       csvSha = null;
     },
 
@@ -336,6 +345,6 @@ const Store = (() => {
     },
 
     // Esborra el codi d'accés d'aquest dispositiu. Les dades continuen al núvol.
-    wipe() { this.lock(); Remot.desconnectar(); },
+    wipe() { this.lock(); Remot.desconnectar(); Bio.desactivar(); },
   };
 })();

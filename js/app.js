@@ -97,6 +97,7 @@
         <h1>${nou ? 'Connecta aquest dispositiu' : 'Desbloqueja'}</h1>
         <p class="muted">${nou ? 'Només el primer cop: enganxa el codi d’accés de GitHub i escriu la contrasenya de les finances.' : 'Les teves finances, xifrades i sincronitzades entre el PC i el mòbil.'}</p>
         ${msg ? `<p class="lock-msg">${Fmt.esc(msg)}</p>` : ''}
+        ${!nou && Bio.activat() ? '<button type="button" class="btn-primary block" data-faceid>Entrar amb Face ID</button><p class="muted" style="text-align:center;margin:0">o amb la contrasenya</p>' : ''}
         <form class="fields one" novalidate>
           ${nou ? '<label>Codi d’accés de GitHub<input type="password" name="token" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></label>' : ''}
           <input type="text" name="username" autocomplete="username" value="ruben" tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
@@ -104,11 +105,38 @@
           <p class="err" role="alert"></p>
           <button class="btn-primary block">${nou ? 'Connectar i entrar' : 'Entrar'}</button>
         </form>
+        ${!Bio.activat() && Bio.disponible() ? '<p class="hint">Després d’entrar, pots activar Face ID a Ajustos.</p>' : ''}
         ${nou ? '' : '<button type="button" class="link" data-reconnecta style="background:none;border:0;padding:0;cursor:pointer">Tornar a connectar aquest dispositiu</button>'}
       </div>`;
 
     const form = lockEl.querySelector('form'), err = lockEl.querySelector('.err'), btn = form.querySelector('button');
-    setTimeout(() => (nou ? form.token : form.pw).focus(), 30);
+    const bio = lockEl.querySelector('[data-faceid]');
+    // Amb Face ID activat no obrim el teclat: el botó és el camí principal.
+    if (!bio) setTimeout(() => (nou ? form.token : form.pw).focus(), 30);
+
+    const entrar = async () => {
+      lockEl.hidden = true;
+      lockEl.innerHTML = '';
+      appEl.hidden = false;
+      resetIdle();
+      await sincronitzar(true);
+      render();
+    };
+
+    bio?.addEventListener('click', async () => {
+      err.textContent = '';
+      bio.disabled = true;
+      bio.textContent = 'Obrint…';
+      try {
+        await Store.obrirAmbClau(await Bio.obrir());
+        await entrar();
+      } catch (ex) {
+        if (ex.caducat) Bio.desactivar();
+        err.textContent = ex.name === 'NotAllowedError' ? 'Face ID cancel·lat. Torna-ho a provar o entra amb la contrasenya.' : (ex.message || 'No s’ha pogut obrir amb Face ID.');
+        bio.disabled = false;
+        bio.textContent = 'Entrar amb Face ID';
+      }
+    });
 
     form.addEventListener('submit', async e => {
       e.preventDefault();
@@ -120,12 +148,7 @@
       btn.textContent = nou ? 'Connectant…' : 'Desxifrant…';
       try {
         if (nou) await Store.connectar(form.token.value, pw); else await Store.unlock(pw);
-        lockEl.hidden = true;
-        lockEl.innerHTML = '';
-        appEl.hidden = false;
-        resetIdle();
-        await sincronitzar(true);
-        render();
+        await entrar();
       } catch (ex) {
         Store.lock();
         err.textContent = ex.message || 'No s’ha pogut obrir.';

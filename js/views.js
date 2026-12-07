@@ -965,6 +965,11 @@ const Views = (() => {
             <div class="actions"><button class="btn-primary">Canviar contrasenya</button></div>
           </form>
         </section>
+        ${Bio.disponible() ? `<section class="card">
+          <h2>Face ID</h2>
+          <p class="muted">${Bio.activat() ? 'Activat en aquest dispositiu: hi entres amb Face ID (o Touch ID) sense escriure la contrasenya.' : 'Entra en aquest dispositiu amb Face ID (o Touch ID), sense escriure la contrasenya. La contrasenya continua funcionant.'}</p>
+          <div class="actions start"><button type="button" class="${Bio.activat() ? 'btn-ghost' : 'btn-primary'}" data-bio>${Bio.activat() ? 'Desactivar Face ID' : 'Activar Face ID'}</button></div>
+        </section>` : ''}
         <section class="card">
           <h2>Còpies de seguretat</h2>
           <p class="muted">Les dades es desen xifrades al núvol i GitHub guarda cada versió. Si vols, descarrega també una còpia xifrada i desa-la al disc extern. Sense la contrasenya no es pot obrir.</p>
@@ -996,6 +1001,19 @@ const Views = (() => {
       if (f.nova.value !== f.nova2.value) return ctx.toast('Les contrasenyes noves no coincideixen', 'err');
       try { await Store.changePassword(f.actual.value, f.nova.value); ctx.toast('Contrasenya canviada'); f.reset(); }
       catch (err) { ctx.toast(err.message, 'err'); }
+    });
+
+    el.querySelector('[data-bio]')?.addEventListener('click', async e => {
+      if (Bio.activat()) { Bio.desactivar(); ctx.toast('Face ID desactivat en aquest dispositiu'); ctx.render(); return; }
+      const b = e.currentTarget;
+      b.disabled = true;
+      try {
+        await Bio.activar(await Store.material());
+        ctx.toast('Face ID activat. La pròxima vegada entra amb el botó «Entrar amb Face ID».');
+      } catch (err) {
+        ctx.toast(err.name === 'NotAllowedError' ? 'Face ID cancel·lat' : 'No s’ha pogut activar Face ID: ' + err.message, 'err');
+      }
+      ctx.render();
     });
 
     el.querySelector('[data-backup]').addEventListener('click', () => download(`avata-finances-copia-${F.today()}.json`, Store.backup(), 'application/json'));
