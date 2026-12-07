@@ -1,6 +1,7 @@
 // Formatació i utilitats de dates. Sense dependències.
 const Fmt = (() => {
   const eurF = new Intl.NumberFormat('ca-ES', { style: 'currency', currency: 'EUR' });
+  const eur0F = new Intl.NumberFormat('ca-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
   const eurC = new Intl.NumberFormat('ca-ES', { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 });
   const pctF = new Intl.NumberFormat('ca-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const llarg = new Intl.DateTimeFormat('ca-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -13,6 +14,7 @@ const Fmt = (() => {
   return {
     r2,
     eur: n => eurF.format(Math.abs(n) < 0.005 ? 0 : n),
+    eur0: n => eur0F.format(Math.round(n) || 0), // sense cèntims, per a les xifres que es miren d'un cop d'ull
     eurCompact: n => eurC.format(n),
     pct: n => (Number.isFinite(n) ? pctF.format(n) : '0,0') + ' %',
     today() {

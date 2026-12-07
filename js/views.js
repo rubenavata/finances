@@ -15,6 +15,11 @@ const Views = (() => {
   const tile = (label, value, sub = '', cls = '') =>
     `<div class="tile ${cls}"><div class="tile-label">${label}</div><div class="tile-value">${value}</div>${sub ? `<div class="tile-sub">${sub}</div>` : ''}</div>`;
   const empty = t => `<p class="empty">${t}</p>`;
+  // Apartat plegat: el detall hi és, però només es veu si l'obres.
+  const plega = (titol, cos, extra = '') => `<details class="plega"${extra}><summary><span class="plega-tit">${titol}</span><i class="plega-chev" aria-hidden="true"></i></summary><div class="plega-cos">${cos}</div></details>`;
+  // Xifra principal de cada pantalla
+  const heroMin = (label, valor, sub = '', cls = '', extra = '') =>
+    `<section class="card hero-min"><span class="hero-label">${label}</span><div class="hero-big ${cls}">${valor}</div>${sub ? `<p class="hero-sub">${sub}</p>` : ''}${extra}</section>`;
   const sorted = movs => [...movs].sort((a, b) => b.data.localeCompare(a.data) || (b.creat || 0) - (a.creat || 0));
   const ultim = a => (a.historic.length ? a.historic[a.historic.length - 1] : null);
   const download = (name, text, type) => {
@@ -220,7 +225,6 @@ const Views = (() => {
     // Si tothom pagués: s'hi suma el que et deuen amb IVA (els seus impostos ja són dins de pend)
     const netCobrat = netReal + p.cobrar.total;
     const serie = Fiscal.serieMensual(s.moviments, 'activitat', F.lastMonths(12, mesKey));
-    const benefici = n => serie.slice(-n).reduce((a, b) => a + b.ingressos - b.despeses, 0) / n * (1 - te);
     const tAvui = trimestres(s, F.year(avui), avui).trimestres[F.quarter(avui) - 1];
 
     const persMes = s.moviments.filter(m => m.ambit === 'personal' && m.tipus === 'despesa' && F.monthKey(m.data) === mesKey);
@@ -266,17 +270,12 @@ const Views = (() => {
     });
     const tancats = netMes.filter(x => !x.enCurs);
     const mitjanaNet = tancats.length ? tancats.reduce((a, x) => a + x.net, 0) / tancats.length : 0;
-    const mitjanaFact = tancats.length ? tancats.reduce((a, x) => a + x.ingressos, 0) / tancats.length : 0;
-    const millor = tancats.reduce((a, x) => (!a || x.net > a.net ? x : a), null);
-    const pitjor = tancats.reduce((a, x) => (!a || x.net < a.net ? x : a), null);
-    const maxNet = Math.max(1, ...netMes.map(x => Math.abs(x.net)));
 
     // Composició: on tens els diners
     const dinersItems = [
       ...s.actius.filter(a => ultim(a)).map(a => ({ label: a.nom, value: saldoCompte(s, a, avui).valor })),
       { label: 'Et deuen clients (net)', value: p.cobrar.base, detall: p.cobrar.llista.map(m => `${nomClient(m.nota)}: ${F.eur(Fiscal.linia(m).base)}`).join('<br>') },
     ];
-    const dinersTotal = dinersItems.reduce((a, i) => a + Math.max(0, i.value), 0);
     // On va el que factures aquest any (sense IVA)
     const anyAct = s.moviments.filter(m => m.ambit === 'activitat' && F.year(m.data) === y);
     const suma = arr => arr.reduce((a, m) => a + (+m.import || 0), 0);
@@ -299,51 +298,23 @@ const Views = (() => {
     anyAct.filter(m => m.tipus === 'despesa').forEach(m => { const k = catLabel(m); perCatAct[k] = (perCatAct[k] || 0) + (+m.import); });
     const catAct = Object.entries(perCatAct).map(([label, value]) => ({ label, value }));
 
-    el.innerHTML = `
-      ${head('Resum', esc(F.dateLong(avui)))}
-      <section class="hero card">
-        <div class="hero-main">
-          <div class="tile-label">Líquid net total</div>
-          <div class="hero-value ${netCobrat < 0 ? 'neg' : ''}">${esc(F.eur(netCobrat))}</div>
-          <div class="tile-sub">Comptes + inversió + el que et deuen, descomptats l’IVA i l’IRPF (${esc(F.eur(pend.total))} d’impostos separats)</div>
-          ${p.cobrar.total ? `<div class="hero-alt">
-            <div class="tile-label">Només el que tens ara, sense comptar factures pendents</div>
-            <strong class="${netReal < 0 ? 'neg' : ''}">${esc(F.eur(netReal))}</strong>
-            <div class="tile-sub">Els clients et deuen ${esc(F.eur(p.cobrar.base))} sense IVA</div>
-          </div>` : ''}
-        </div>
-        <ul class="breakdown">
-          ${s.actius.filter(a => a.tipus === 'inversio' && ultim(a)).map(a => `<li><span>${esc(a.nom)} <em>inversió</em></span><strong>${esc(F.eur(saldoCompte(s, a, avui).valor))}</strong></li>`).join('')}
-          ${comptes.length ? comptes.map(c => `<li><span>${esc(c.nom)}${c.operatiu ? ' <em>compte d’impostos</em>' : ''}</span><strong>${esc(F.eur(c.valor))}</strong></li>`).join('')
-            : `<li><span>Líquid total en comptes</span><strong>${esc(F.eur(p.liquid))}</strong></li>`}
-          <li class="total"><span>Tot el que tens</span><strong>${esc(F.eur(p.liquid + p.invValor))}</strong></li>
-          ${pend.llista.map(x => `<li class="minus"><span>− Impostos apartats · ${esc(x.titol)} <em>${esc(x.termini)}</em></span><strong>${esc(F.eur(x.import))}</strong></li>`).join('')}
-          ${pend.llista.length ? '' : '<li class="minus"><span>Res pendent amb Hisenda</span><strong>0,00 €</strong></li>'}
-          <li class="total"><span>Teu, net net</span><strong>${esc(F.eur(netReal))}</strong></li>
-        </ul>
-      </section>
+    // Peces del detall (plegades)
+    const deutorsHTML = `<ul class="deutors-list">${sorted(p.cobrar.llista).reverse().map(m => {
+      const l = Fiscal.linia(m);
+      const dies = Math.round((Date.parse(avui) - Date.parse(m.data)) / 86400000);
+      const venc = (m.nota.match(/venç (\d{1,2}\/\d{1,2})/) || [])[1];
+      return `<li>
+        <div class="deutor-qui"><b>${esc(nomClient(m.nota))}</b>
+          <span class="muted small">${esc(m.nota.split(' ')[0])} · fa ${dies} dies${venc ? ` · venç el ${esc(venc)}` : ''}</span></div>
+        <div class="deutor-imp"><strong>${esc(F.eur0(l.base - l.ret))}</strong></div>
+        <button type="button" class="chip pendent" data-cobrar-resum="${m.id}" title="Marcar com a cobrada avui">Ja l’he cobrat</button>
+      </li>`;
+    }).join('')}</ul>`;
 
-      ${p.cobrar.llista.length ? `
-      <section class="card">
-        <div class="card-head"><h2>El que em deuen <span class="muted small">${p.cobrar.llista.length} ${p.cobrar.llista.length === 1 ? 'factura' : 'factures'} · net, sense IVA</span></h2><strong>${esc(F.eur(p.cobrar.base))}</strong></div>
-        <ul class="deutors-list">${sorted(p.cobrar.llista).reverse().map(m => {
-          const l = Fiscal.linia(m);
-          const dies = Math.round((Date.parse(avui) - Date.parse(m.data)) / 86400000);
-          const venc = (m.nota.match(/venç (\d{1,2}\/\d{1,2})/) || [])[1];
-          return `<li>
-            <div class="deutor-qui"><b>${esc(nomClient(m.nota))}</b>
-              <span class="muted small">${esc(m.nota.split(' ')[0])} · ${F.date(m.data)} · fa ${dies} dies${venc ? ` · venç el ${esc(venc)}` : ''}</span></div>
-            <div class="deutor-imp"><strong>${esc(F.eur(l.base - l.ret))}</strong></div>
-            <button type="button" class="chip pendent" data-cobrar-resum="${m.id}" title="Marcar com a cobrada avui">Ja l’he cobrat</button>
-          </li>`;
-        }).join('')}</ul>
-      </section>` : ''}
-
-      ${operatiu ? `
-      <section class="card reserva ${cobertura < 0 ? 'falta' : ''}">
-        <div class="card-head"><h2>${esc(operatiu.nom)} · reserva per a Hisenda</h2><span class="muted small">Aquí et carreguen l’IVA i l’IRPF</span></div>
+    const hisendaHTML = `
+      ${operatiu ? `<div class="reserva ${cobertura < 0 ? 'falta' : ''}">
         <div class="reserva-grid">
-          <div><span>Saldo avui</span><strong>${esc(F.eur(operatiu.valor))}</strong></div>
+          <div><span>${esc(operatiu.nom)} avui</span><strong>${esc(F.eur(operatiu.valor))}</strong></div>
           <div><span>T${tAvui.q} meritat fins avui</span><strong class="warn">− ${esc(F.eur(tAvui.real.total))}</strong></div>
           <div><span>Lliure al compte</span><strong class="${operatiu.valor - tAvui.real.total < 0 ? 'neg' : 'pos'}">${esc(F.eur(operatiu.valor - tAvui.real.total))}</strong></div>
           <div><span>Previsió T${tAvui.q} completa</span><strong>${esc(F.eur(tAvui.prev.total))}</strong></div>
@@ -351,127 +322,92 @@ const Views = (() => {
         <p class="muted small">${cobertura >= 0
           ? `Amb el saldo i els ${esc(F.eur(p.cobrar.total))} pendents de cobrar cobreixes la previsió del T${tAvui.q} (${esc(F.dateLong(dataPagament(F.year(avui), tAvui.q)))}) i et sobren ${esc(F.eur(cobertura))}.`
           : `Et falten ${esc(F.eur(-cobertura))} per cobrir la previsió del T${tAvui.q}, fins i tot cobrant les factures pendents. Passa-hi diners del compte remunerat abans del ${esc(F.dateLong(dataPagament(F.year(avui), tAvui.q)))}.`}</p>
-      </section>` : ''}
+      </div>` : ''}
+      <ul class="breakdown">
+        ${pend.llista.map(x => `<li class="minus"><span>Impostos apartats · ${esc(x.titol)} <em>${esc(x.termini)}</em></span><strong>${esc(F.eur(x.import))}</strong></li>`).join('') || '<li><span>Res pendent amb Hisenda</span><strong>0 €</strong></li>'}
+        <li><span>Previsió T${tAvui.q} <em>IVA ${esc(F.eur(tAvui.prev.ivaPagar))} · IRPF ${esc(F.eur(tAvui.prev.irpf))} · fins al ${esc(tAvui.termini)}</em></span><strong>${esc(F.eur(tAvui.prev.total))}</strong></li>
+      </ul>`;
 
-      <section class="tiles">
-        ${tile(`Previsió T${tAvui.q} (a pagar)`, esc(F.eur(tAvui.prev.total)), `IVA ${esc(F.eur(tAvui.prev.ivaPagar))} · IRPF ${esc(F.eur(tAvui.prev.irpf))} · fins al ${esc(tAvui.termini)}`, 'warn')}
-        ${tile('Patrimoni net real', esc(F.eur(netTotal)), `Tot el que tens i et deuen, menys el que deus`)}
-        ${tile('Subscripcions', esc(F.eur(subsMensual(s))) + '<small>/mes</small>', `${esc(F.eur(subsMensual(s) * 12))} a l’any · ${(s.subscripcions || []).filter(x => x.actiu !== false).length} actives`)}
-        ${(() => { const int = s.actius.filter(a => a.tae).reduce((acc, a) => acc + interesMensual(a).net, 0); return tile('Interessos del compte', esc(F.eur(int)) + '<small>/mes</small>', int ? `Nets, ${esc(F.eur(int * 12))} a l’any (2,5% TAE − 19%)` : 'Posa la TAE del compte remunerat', 'pos'); })()}
-      </section>
+    const balançHTML = `
+      <h3 class="sub-h">El que tinc i el que dec</h3>
+      <ul class="breakdown">
+        ${comptes.map(c => li(esc(c.nom), c.valor)).join('')}
+        ${s.actius.filter(a => a.tipus === 'inversio' && ultim(a)).map(a => li(`${esc(a.nom)} <em>inversió</em>`, saldoCompte(s, a, avui).valor)).join('')}
+        ${p.cobrar.total ? li(`Et deuen clients <em>net, sense IVA</em>`, p.cobrar.base, 'plus') : ''}
+        ${retorn ? li(`Hisenda et retornarà <em>renda ${y}, estimat</em>`, retorn, 'plus') : ''}
+        ${pend.llista.map(x => {
+          // L'IVA de les factures pendents ja s'ha tret dels clients: no es resta dues vegades
+          const ivaP = p.cobrar.ivaPerTrim[x.clau] || 0;
+          return li(`− ${esc(x.titol)} <em>${ivaP ? `sense els ${esc(F.eur(ivaP))} d’IVA de factures pendents` : esc(x.termini)}</em>`, x.import - ivaP, 'minus');
+        }).join('')}
+        <li class="total"><span>Patrimoni net real</span><strong>${esc(F.eur(netTotal))}</strong></li>
+      </ul>
+      <h3 class="sub-h">Caixa ${y} · Avata Studio</h3>
+      <ul class="breakdown">
+        ${li('Cobrat de clients <em>amb IVA</em>', caixa.cobrat, 'plus')}
+        ${li('− Pagat a proveïdors <em>amb IVA</em>', caixa.proveidors, 'minus')}
+        ${li('− Quota d’autònoms', caixa.quota, 'minus')}
+        ${li('− Impostos pagats <em>303 + 130</em>', caixa.impostos, 'minus')}
+        <li class="total"><span>Ha quedat per a tu</span><strong>${esc(F.eur(caixaNet))}</strong></li>
+      </ul>
+      <p class="muted small">Subscripcions: ${esc(F.eur(subsMensual(s)))}/mes · Interessos del compte: ${(() => { const int = s.actius.filter(a => a.tae).reduce((acc, a) => acc + interesMensual(a).net, 0); return esc(F.eur(int)) + '/mes nets'; })()}</p>`;
 
-      <div class="grid-2">
-        <section class="card">
-          <div class="card-head"><h2>On tens els diners</h2><span class="muted small">Comptes, inversions i el que et deuen</span></div>
-          ${Charts.donut(dinersItems, { centre: F.eur(dinersTotal), sub: 'en total', aria: 'On tens els diners' })}
-        </section>
-        <section class="card">
-          <div class="card-head"><h2>On va el que factures · ${y}</h2><span class="muted small">Sense IVA</span></div>
-          ${Charts.donut(repartiment, { centre: F.eur(factAny), sub: 'facturat', aria: 'Repartiment del que factures' })}
-        </section>
-      </div>
+    const activitatHTML = `
+      <div class="card-head"><h3 class="sub-h">Ingressos i despeses · últims 12 mesos</h3>
+        <div class="legend"><span><i class="sw c1"></i>Ingressos</span><span><i class="sw c2"></i>Despeses</span></div></div>
+      ${Charts.bars(serie.map(x => ({ label: F.monthLabel(x.key), a: x.ingressos, b: x.despeses })))}
+      <h3 class="sub-h">En què gastes · ${y}</h3>
+      ${Charts.donut(catAct, { centre: '', aria: 'Despeses per categoria' })}`;
+
+    const personalHTML = `
+      ${items.length ? Charts.donut(items, { centre: F.eur0(totalMes), sub: 'aquest mes', aria: 'Despesa personal per categoria' }) : empty('Encara no hi ha despeses personals aquest mes. Digues-me-les i les afegeixo.')}
+      <p class="muted small">Mitjana dels 6 mesos anteriors: ${esc(F.eur0(mitjPers))}</p>
+      <h3 class="sub-h">Últims moviments</h3>
+      ${s.moviments.length ? movList(sorted(s.moviments).slice(0, 8)) : empty('Encara no hi ha moviments.')}
+      <a href="#moviments" class="link">Veure’ls tots</a>`;
+
+    const serieP = seriePatrimoni(s);
+
+    el.innerHTML = `
+      ${head('Resum', esc(F.dateLong(avui)))}
+      ${heroMin('Líquid net total', esc(F.eur0(netCobrat)),
+        `Ja sense impostos${pend.total ? ` · ${esc(F.eur0(pend.total))} apartats per a Hisenda` : ''}`,
+        netCobrat < 0 ? 'neg' : '',
+        serieP.length > 1 ? `<div class="hero-spark">${Charts.spark(serieP, { aria: 'Evolució del patrimoni' })}</div>` : '')}
+
+      ${p.cobrar.llista.length ? plega(`Et deuen <b>${esc(F.eur0(p.cobrar.base))}</b><span class="muted"> · ${p.cobrar.llista.length} ${p.cobrar.llista.length === 1 ? 'factura' : 'factures'}</span>`, deutorsHTML, ' data-deutors') : ''}
 
       <section class="card">
-        <div class="card-head"><h2>El que cobres net cada mes · ${y}</h2><span class="muted small">Facturat sense IVA − despeses − IRPF estimat (${esc(F.pct(te * 100))})</span></div>
-        <div class="reserva-grid">
-          <div><span>Mitjana neta al mes</span><strong class="pos">${esc(F.eur(mitjanaNet))}</strong></div>
-          <div><span>Mitjana facturada al mes</span><strong>${esc(F.eur(mitjanaFact))}</strong></div>
-          <div><span>Millor mes</span><strong>${millor ? esc(F.eur(millor.net)) : '—'}</strong><span>${millor ? esc(F.monthName(millor.key)) : ''}</span></div>
-          <div><span>Pitjor mes</span><strong>${pitjor ? esc(F.eur(pitjor.net)) : '—'}</strong><span>${pitjor ? esc(F.monthName(pitjor.key)) : ''}</span></div>
-        </div>
+        <h2>On tens els diners</h2>
+        ${Charts.donut(dinersItems, { centre: '', aria: 'On tens els diners' })}
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>El que guanyes net cada mes</h2><span class="muted small">${y}</span></div>
         ${Charts.columns(netMes.map(x => ({
           label: F.monthLabel(x.key), value: x.net, suau: x.enCurs,
           tip: `<b>${esc(F.monthName(x.key))}${x.enCurs ? ' (en curs)' : ''}</b><br>Facturat: ${esc(F.eur(x.ingressos))}<br>Despeses: −${esc(F.eur(x.despeses))}<br>IRPF: −${esc(F.eur(x.irpf))}<br><b>Net: ${esc(F.eur(x.net))}</b>`,
         })), { avg: mitjanaNet, nomMitjana: 'Mitjana', aria: 'Net per mes' })}
-        <details><summary>Veure la taula</summary>
-        <div class="table-wrap"><table class="table net-mes">
-          <thead><tr><th>Mes</th><th class="num">Facturat</th><th class="num">Despeses</th><th class="num">IRPF</th><th class="num">Net per a tu</th><th class="bar-col"></th></tr></thead>
-          <tbody>${netMes.map(x => `<tr class="${x.enCurs ? 'en-curs' : ''}">
-            <td class="nowrap">${esc(F.monthName(x.key))}${x.enCurs ? ' <span class="muted small">(en curs)</span>' : ''}</td>
-            <td class="num">${esc(F.eur(x.ingressos))}</td>
-            <td class="num muted">− ${esc(F.eur(x.despeses))}</td>
-            <td class="num muted">− ${esc(F.eur(x.irpf))}</td>
-            <td class="num"><strong class="${x.net < 0 ? 'neg' : 'pos'}">${esc(F.eur(x.net))}</strong></td>
-            <td class="bar-col"><span class="mini-bar ${x.net < 0 ? 'neg' : ''}" style="width:${(Math.abs(x.net) / maxNet * 100).toFixed(1)}%"></span></td>
-          </tr>`).join('')}</tbody>
-          <tfoot><tr><td>Mitjana (mesos tancats)</td><td class="num">${esc(F.eur(mitjanaFact))}</td><td></td><td></td><td class="num"><strong class="pos">${esc(F.eur(mitjanaNet))}</strong></td><td></td></tr></tfoot>
-        </table></div>
-        </details>
-        <p class="muted small">Els mesos amb compres grans d’equip (gener, agost) surten baixos perquè la despesa compta tota aquell mes. El mes en curs surt més clar.</p>
       </section>
 
       <div class="grid-2">
         <section class="card">
-          <div class="card-head"><h2>El que tinc i el que dec</h2><strong class="${netTotal < 0 ? 'neg' : 'pos'}">${esc(F.eur(netTotal))}</strong></div>
-          <ul class="breakdown">
-            ${li('Diners als comptes', p.liquid)}
-            ${p.invValor ? li('Inversions', p.invValor) : ''}
-            ${p.cobrar.total ? `<li class="plus clicable" data-toggle-deutors role="button" tabindex="0" aria-expanded="false">
-              <span>Et deuen clients <em>${p.cobrar.llista.length} ${p.cobrar.llista.length === 1 ? 'factura' : 'factures'} · net, sense IVA</em> <i class="chev">▾</i></span><strong>${esc(F.eur(p.cobrar.base))}</strong></li>
-            <li class="deutors" hidden><ul class="deutors-list">${sorted(p.cobrar.llista).map(m => {
-              const l = Fiscal.linia(m);
-              const dies = Math.round((Date.parse(avui) - Date.parse(m.data)) / 86400000);
-              const venc = (m.nota.match(/venç (\d{1,2}\/\d{1,2})/) || [])[1];
-              return `<li>
-                <div class="deutor-qui"><b>${esc(nomClient(m.nota))}</b>
-                  <span class="muted small">${esc(m.nota.split(' ')[0])} · ${F.date(m.data)} · fa ${dies} dies${venc ? ` · venç el ${esc(venc)}` : ''}</span></div>
-                <div class="deutor-imp"><strong>${esc(F.eur(l.base - l.ret))}</strong><span class="muted small">${esc(F.eur(l.total))} amb IVA</span></div>
-                <button type="button" class="chip pendent" data-cobrar-resum="${m.id}" title="Marcar com a cobrada avui">Ja l’he cobrat</button>
-              </li>`;
-            }).join('')}</ul></li>` : ''}
-            ${retorn ? li(`Hisenda et retornarà <em>renda ${y}, estimat</em>`, retorn, 'plus') : ''}
-            ${pend.llista.map(x => {
-              // L'IVA de les factures pendents ja s'ha tret dels clients: no es resta dues vegades
-              const ivaP = p.cobrar.ivaPerTrim[x.clau] || 0;
-              return li(`− ${esc(x.titol)} <em>${ivaP ? `sense els ${esc(F.eur(ivaP))} d’IVA de factures pendents` : esc(x.termini)}</em>`, x.import - ivaP, 'minus');
-            }).join('')}
-            <li class="total"><span>Patrimoni net real</span><strong>${esc(F.eur(netTotal))}</strong></li>
-          </ul>
+          <h2>Els teus clients · ${y}</h2>
+          ${clients.length ? Charts.hbars(clients.slice(0, 6)) : empty('Encara no hi ha factures aquest any.')}
         </section>
         <section class="card">
-          <div class="card-head"><h2>Caixa ${y} · Avata Studio</h2><strong class="${caixaNet < 0 ? 'neg' : 'pos'}">${esc(F.eur(caixaNet))}</strong></div>
-          <ul class="breakdown">
-            ${li('Cobrat de clients <em>amb IVA</em>', caixa.cobrat, 'plus')}
-            ${li('− Pagat a proveïdors <em>amb IVA</em>', caixa.proveidors, 'minus')}
-            ${li('− Quota d’autònoms', caixa.quota, 'minus')}
-            ${li('− Impostos pagats <em>303 + 130</em>', caixa.impostos, 'minus')}
-            <li class="total"><span>Ha quedat per a tu</span><strong>${esc(F.eur(caixaNet))}</strong></li>
-          </ul>
-          <p class="muted small">Diners de l’activitat que han passat pel banc aquest any. La subvenció del Kit Digital compta com a cobrada perquè es va pagar directament als proveïdors.</p>
+          <h2>On va el que factures</h2>
+          ${Charts.donut(repartiment, { centre: '', aria: 'Repartiment del que factures' })}
         </section>
       </div>
 
-
-      <section class="card">
-        <div class="card-head"><h2>Avata Studio · últims 12 mesos <span class="muted small">(sense IVA)</span></h2>
-          <div class="legend"><span><i class="sw c1"></i>Ingressos</span><span><i class="sw c2"></i>Despeses</span></div></div>
-        ${Charts.bars(serie.map(x => ({ label: F.monthLabel(x.key), a: x.ingressos, b: x.despeses })))}
-        <div class="mini-stats">${[3, 6, 12].map(n => `<div><span>Benefici net · mitjana ${n} m</span><strong>${esc(F.eur(benefici(n)))}</strong></div>`).join('')}</div>
-      </section>
-
-      <div class="grid-2">
-        <section class="card">
-          <div class="card-head"><h2>Els teus clients · ${y}</h2><span class="muted small">Facturat sense IVA</span></div>
-          ${clients.length ? Charts.hbars(clients.slice(0, 8)) : empty('Encara no hi ha factures aquest any.')}
-          ${clients.length > 8 ? `<p class="muted small">I ${clients.length - 8} clients més per ${esc(F.eur(clients.slice(8).reduce((a, c) => a + c.value, 0)))}.</p>` : ''}
-        </section>
-        <section class="card">
-          <div class="card-head"><h2>En què gastes · Avata Studio ${y}</h2><span class="muted small">Sense IVA</span></div>
-          ${Charts.donut(catAct, { sub: 'despeses', aria: 'Despeses per categoria' })}
-        </section>
-      </div>
-
-      <div class="grid-2">
-        <section class="card">
-          <div class="card-head"><h2>Despesa personal · ${esc(F.monthName(mesKey))}</h2><strong>${esc(F.eur(totalMes))}</strong></div>
-          ${items.length ? Charts.donut(items, { sub: 'aquest mes', aria: 'Despesa personal per categoria' }) : empty('Encara no hi ha despeses personals aquest mes. Digues-me-les i les afegeixo.')}
-          <p class="muted small">Mitjana dels 6 mesos anteriors: ${esc(F.eur(mitjPers))}</p>
-        </section>
-        <section class="card">
-          <div class="card-head"><h2>Últims moviments</h2><a href="#moviments" class="link">Veure’ls tots</a></div>
-          ${s.moviments.length ? movList(sorted(s.moviments).slice(0, 8)) : empty('Encara no hi ha moviments.')}
-        </section>
+      <div class="plegats">
+        ${plega('Hisenda i reserva per pagar', hisendaHTML)}
+        ${plega('Avata Studio en detall', activitatHTML)}
+        ${plega(`Despesa personal · ${esc(F.monthName(mesKey))}`, personalHTML)}
+        ${plega('Balanç i caixa de l’any', balançHTML)}
       </div>`;
+
 
     // Qui et deu: desplegar la llista i marcar com a cobrada
     const tog = el.querySelector('[data-toggle-deutors]');
@@ -500,8 +436,9 @@ const Views = (() => {
     const fa = ui.formAnterior || { ambit: 'personal', tipus: 'despesa', data: avui };
 
     el.innerHTML = `
-      ${head('Moviments', 'A Avata Studio, l’import és la base imposable (sense IVA). L’IVA i la retenció es calculen a part.')}
-      <form id="mf" class="card form" autocomplete="off" novalidate>
+      ${head('Moviments')}
+      <details class="plega afegir" data-form-mov${ui.formObert ? ' open' : ''}><summary><span class="plega-tit">＋ Afegir un moviment</span><i class="plega-chev" aria-hidden="true"></i></summary><div class="plega-cos">
+      <form id="mf" class="form" autocomplete="off" novalidate>
         <input type="hidden" name="id">
         <div class="seg" role="group" aria-label="Àmbit">
           <label><input type="radio" name="ambit" value="personal" ${fa.ambit === 'personal' ? 'checked' : ''}><span>Personal</span></label>
@@ -526,9 +463,9 @@ const Views = (() => {
           <div class="actions"><button type="button" class="btn-ghost" data-cancel hidden>Cancel·lar</button><button class="btn-primary" data-submit>Afegir moviment</button></div>
         </div>
       </form>
+      </div></details>
 
-      <section class="card">
-        <div class="card-head"><h2>Subscripcions</h2><strong>${esc(F.eur(subsMensual(s)))}/mes · ${esc(F.eur(subsMensual(s) * 12))}/any</strong></div>
+      <details class="plega"><summary><span class="plega-tit">Subscripcions <b>${esc(F.eur0(subsMensual(s)))}/mes</b></span><i class="plega-chev" aria-hidden="true"></i></summary><div class="plega-cos">
         <div class="subs-grid">
           <div>${Charts.donut((s.subscripcions || []).filter(x => x.actiu !== false).map(x => ({ label: x.nom, value: x.import })), { sub: 'al mes', aria: 'Subscripcions', mida: 170 })}</div>
           <div>
@@ -546,40 +483,39 @@ const Views = (() => {
             <p class="muted small">Cada mes es crea sola la despesa el dia del cobrament. A Avata Studio es compta amb el 21% d’IVA deduïble.</p>
           </div>
         </div>
-      </section>
+      </div></details>
 
       <section class="card">
-        <div class="toolbar">
-          <select data-f="mes" aria-label="Mes">${opt('tots', 'Tots els mesos', f.mes)}${mesos.map(k => opt(k, esc(F.monthName(k)), f.mes)).join('')}</select>
-          <select data-f="ambit" aria-label="Àmbit">${opt('tots', 'Tots els àmbits', f.ambit)}${opt('personal', 'Personal', f.ambit)}${opt('activitat', 'Avata Studio', f.ambit)}</select>
-          <select data-f="tipus" aria-label="Tipus">${opt('tots', 'Ingressos i despeses', f.tipus)}${opt('ingres', 'Ingressos', f.tipus)}${opt('despesa', 'Despeses', f.tipus)}</select>
-          <span class="spacer"></span>
+        <div class="filtres">
+          <select data-f="mes" aria-label="Mes">${opt('tots', 'Tot', f.mes)}${mesos.map(k => opt(k, esc(F.monthLabel(k)), f.mes)).join('')}</select>
+          <select data-f="ambit" aria-label="Àmbit">${opt('tots', 'Tot', f.ambit)}${opt('personal', 'Personal', f.ambit)}${opt('activitat', 'Avata', f.ambit)}</select>
+          <select data-f="tipus" aria-label="Tipus">${opt('tots', 'Tot', f.tipus)}${opt('ingres', 'Entrades', f.tipus)}${opt('despesa', 'Sortides', f.tipus)}</select>
+        </div>
+        <p class="totals-min">Entra <b class="pos">${esc(F.eur0(tot.i))}</b> · Surt <b>${esc(F.eur0(tot.d))}</b></p>
+        ${llista.length ? `<ul class="mov-rows">${llista.map(m => {
+            const act = m.ambit === 'activitat', l = Fiscal.linia(m);
+            // El detall fiscal només surt en tocar el moviment
+            const detall = !act ? '' : m.tipus === 'ingres'
+              ? `IVA ${F.eur(l.iva)} · ret. ${F.eur(l.ret)}<br>Net real ≈ ${F.eur(l.base * (1 - te))}`
+              : `IVA ${F.eur(l.iva)}${m.deduible === false ? ' · no deduïble' : ''}`;
+            const titol = act && m.tipus === 'ingres' ? nomClient(m.nota) : (m.nota || catLabel(m)).replace(/ · subscripció$/, '');
+            return `<li ${detall ? `data-tip="${esc(`<b>${esc(m.nota || catLabel(m))}</b><br>${detall}`)}"` : ''}>
+              <div class="mr-main">
+                <span class="mr-tit">${esc(titol)}</span>
+                <span class="mr-sub">${F.date(m.data).slice(0, 5)} · ${esc(catLabel(m))}${act ? ' · Avata' : ''}</span>
+                ${esCobrat(m) ? '' : `<button type="button" class="chip pendent" data-cobrar="${m.id}" title="Marcar com a cobrada avui">Pendent · ja l’he cobrat</button>`}
+              </div>
+              <div class="mr-imp">${importHTML(m)}</div>
+              <div class="mr-acc"><button type="button" class="btn-icon" data-edit="${m.id}" title="Editar">✎</button><button type="button" class="btn-icon" data-del="${m.id}" title="Esborrar">✕</button></div>
+            </li>`;
+          }).join('')}</ul>` : empty('No hi ha moviments amb aquests filtres.')}
+      </section>
+      ${plega('Importar, exportar i actualitzar', `<div class="actions start">
           <button type="button" class="btn-ghost" data-sync>Actualitzar dades</button>
           <label class="btn-ghost">Importar CSV<input type="file" accept=".csv,text/csv" data-import hidden></label>
           <button type="button" class="btn-ghost" data-export>Exportar CSV</button>
         </div>
-        <div class="totals">
-          <span>Ingressos <strong class="pos">${esc(F.eur(tot.i))}</strong></span>
-          <span>Despeses <strong>${esc(F.eur(tot.d))}</strong></span>
-          <span>Saldo <strong>${esc(F.eur(tot.i - tot.d))}</strong></span>
-        </div>
-        ${llista.length ? `
-        <div class="table-wrap"><table class="table">
-          <thead><tr><th>Data</th><th>Concepte</th><th>Àmbit</th><th class="num">Import</th><th></th></tr></thead>
-          <tbody>${llista.map(m => {
-            const act = m.ambit === 'activitat', l = Fiscal.linia(m);
-            const detall = !act ? '' : m.tipus === 'ingres'
-              ? `IVA ${F.eur(l.iva)} · ret. ${F.eur(l.ret)} · <b>net real ≈ ${F.eur(l.base * (1 - te))}</b>`
-              : `IVA ${F.eur(l.iva)}${m.deduible === false ? ' · no deduïble' : ''}`;
-            return `<tr>
-              <td class="nowrap">${F.date(m.data)}</td>
-              <td><div>${esc(catLabel(m))}</div>${m.nota ? `<div class="muted small">${esc(m.nota)}</div>` : ''}</td>
-              <td><span class="chip ${m.ambit}">${ambitLabel(m.ambit)}</span>${esCobrat(m) ? '' : ` <button type="button" class="chip pendent" data-cobrar="${m.id}" title="Marcar com a cobrada avui">Pendent de cobrar</button>`}</td>
-              <td class="num">${importHTML(m)}${detall ? `<div class="muted small">${detall}</div>` : ''}</td>
-              <td class="row-actions"><button type="button" class="btn-icon" data-edit="${m.id}" title="Editar">✎</button><button type="button" class="btn-icon" data-del="${m.id}" title="Esborrar">✕</button></td>
-            </tr>`;
-          }).join('')}</tbody></table></div>` : empty('No hi ha moviments amb aquests filtres.')}
-      </section>`;
+        <p class="muted small">Les dades s’actualitzen soles en obrir l’app. A Avata Studio, l’import és la base imposable (sense IVA).</p>`)}`;
 
     const form = el.querySelector('#mf'), pv = el.querySelector('[data-preview]');
     const val = n => form.querySelector(`[name="${n}"]:checked`)?.value;
@@ -643,6 +579,8 @@ const Views = (() => {
     });
 
     el.querySelector('[data-cancel]').addEventListener('click', () => ctx.render());
+    // Recorda si tenies el formulari obert (per afegir-ne uns quants seguits)
+    el.querySelector('[data-form-mov]').addEventListener('toggle', e => { ui.formObert = e.currentTarget.open; });
 
     el.addEventListener('click', async e => {
       const ds = e.target.closest('[data-del-sub]');
@@ -669,6 +607,7 @@ const Views = (() => {
         form.id.value = m.id; form.data.value = m.data; form.categoria.value = m.categoria;
         form.import.value = String(m.import).replace('.', ','); form.nota.value = m.nota || '';
         form.ivaPct.value = m.ivaPct ?? cfg.iva; form.retencioPct.value = m.retencioPct ?? cfg.retencioIRPF; form.deduible.checked = m.deduible !== false; form.cobrat.checked = m.cobrat !== false;
+        form.closest('details').open = true;
         el.querySelector('[data-submit]').textContent = 'Desar canvis';
         el.querySelector('[data-cancel]').hidden = false;
         preview();
@@ -716,12 +655,11 @@ const Views = (() => {
     const rend = u ? u.valor - (u.aportat ?? u.valor) : 0;
     const pct = u && u.aportat > 0 ? rend / u.aportat * 100 : 0;
     return `
-      <section class="card actiu">
+      <div class="actiu">
         <div class="card-head">
-          <div><h2>${esc(a.nom)}</h2><p class="muted small">${esc(a.entitat || 'Sense entitat')} · ${inv ? 'Inversió' : 'Líquid'}</p></div>
+          <p class="muted small">${esc(a.entitat || 'Sense entitat')} · ${inv ? 'Inversió' : 'Líquid'} · saldo exacte ${u ? esc(F.eur(saldoCompte(Store.state, a, avui).valor)) : '—'}</p>
           <button type="button" class="btn-icon" data-del-actiu="${a.id}" title="Eliminar actiu">✕</button>
         </div>
-        <div class="actiu-valor">${u ? esc(F.eur(saldoCompte(Store.state, a, avui).valor)) : '—'}</div>
         ${a.tae ? (() => { const im = interesMensual(a); return `<div class="tae-box"><span><b>${esc(F.pct(a.tae))} TAE</b></span><span>≈ ${esc(F.eur(im.net))}/mes nets</span><span class="muted">${esc(F.eur(im.net * 12))}/any · bruts ${esc(F.eur(im.brut))}/mes, el banc reté el 19%</span></div>`; })() : ''}
         ${!inv ? `<label class="check small"><input type="checkbox" data-operatiu="${a.id}" ${a.operatiu ? 'checked' : ''}> Compte operatiu: hi entren els cobraments i hi surten pagaments i impostos</label>` : ''}
         ${a.operatiu && u ? (() => { const sc = saldoCompte(Store.state, a, avui); return `<p class="muted small">Saldo del ${F.date(u.data)}: ${esc(F.eur(u.valor))} · moviments posteriors: ${sc.flux >= 0 ? '+' : ''}${esc(F.eur(sc.flux))}</p>`; })() : ''}
@@ -741,34 +679,30 @@ const Views = (() => {
             <tr><td>${F.date(h.data)}</td><td class="num">${esc(F.eur(h.valor))}</td><td class="num muted">${esc(F.eur(h.aportat ?? h.valor))} aportat</td>
             <td class="row-actions"><button type="button" class="btn-icon" data-del-snap="${a.id}|${h.data}" title="Esborrar">✕</button></td></tr>`).join('')}
           </tbody></table></details>` : ''}
-      </section>`;
+      </div>`;
   }
 
   function patrimoniView(el, ctx) {
     const s = Store.state, avui = F.today(), p = patrimoni(s), serie = seriePatrimoni(s);
     el.innerHTML = `
-      ${head('Patrimoni', 'Actualitza els saldos quan els consultis. La rendibilitat és el valor actual menys el que hi has aportat.')}
-      <section class="tiles">
-        ${tile('Líquid total', esc(F.eur(p.liquid)), 'Comptes i diners disponibles')}
-        ${tile('Inversions', esc(F.eur(p.invValor)), `${esc(F.eur(p.invAportat))} aportat`)}
-        ${tile('Rendibilitat', esc(F.eur(p.rend)), esc(F.pct(p.rendPct)), p.rend < 0 ? 'neg' : '')}
-        ${tile('Total brut', esc(F.eur(p.total)), 'Abans d’impostos pendents')}
-      </section>
+      ${head('Patrimoni')}
+      ${heroMin('Tot el que tens', esc(F.eur0(p.total)),
+        p.invValor ? `Inversions ${p.rend >= 0 ? '+' : ''}${esc(F.pct(p.rendPct))} des que hi vas posar diners` : 'Comptes i inversions, abans d’impostos',
+        '', serie.length > 1 ? `<div class="hero-spark">${Charts.spark(serie, { aria: 'Evolució del patrimoni' })}</div>` : '')}
       <section class="card">
-        <div class="card-head"><h2>Com està repartit</h2></div>
-        ${Charts.donut(s.actius.filter(a => ultim(a)).map(a => ({ label: a.nom, value: saldoCompte(s, a, avui).valor })), { sub: 'patrimoni', aria: 'Repartiment del patrimoni' })}
+        <h2>Com està repartit</h2>
+        ${Charts.donut(s.actius.filter(a => ultim(a)).map(a => ({ label: a.nom, value: saldoCompte(s, a, avui).valor })), { centre: '', aria: 'Repartiment del patrimoni' })}
       </section>
-      ${serie.length > 1 ? `<section class="card"><div class="card-head"><h2>Evolució del patrimoni</h2></div>${Charts.line(serie)}</section>` : ''}
-      <div class="grid-2">${s.actius.map(a => actiuCard(a, avui)).join('')}</div>
-      <section class="card">
-        <h2>Afegir un compte o una inversió</h2>
+      <div class="plegats">
+        ${s.actius.map(a => plega(`${esc(a.nom)} <b>${ultim(a) ? esc(F.eur0(saldoCompte(s, a, avui).valor)) : '—'}</b>`, actiuCard(a, avui))).join('')}
+        ${plega('＋ Afegir un compte o una inversió', `
         <form id="af" class="snap" novalidate>
           <label>Nom<input name="nom" required placeholder="Ex.: Compte corrent"></label>
           <label>Entitat<input name="entitat" placeholder="Ex.: MyInvestor"></label>
           <label>Tipus<select name="tipus"><option value="compte">Líquid (compte)</option><option value="inversio">Inversió</option></select></label>
           <button class="btn-primary">Afegir</button>
-        </form>
-      </section>`;
+        </form>`)}
+      </div>`;
 
     el.querySelectorAll('[data-snap]').forEach(form => form.addEventListener('submit', async e => {
       e.preventDefault();
@@ -830,6 +764,10 @@ const Views = (() => {
     const quotesAny = s.moviments.filter(m => m.ambit === 'activitat' && m.categoria === 'quota-autonoms' && F.year(m.data) === y).reduce((a, m) => a + +m.import, 0);
     const totalAny = ts.reduce((a, t) => a + (t.pagatTotal ?? (t.estat === 'tancat' ? t.real.total : t.prev.total)), 0);
 
+    const seguent = (() => {
+      const t = ts.find(t => !t.pagat && t.estat !== 'futur' && (t.estat === 'en-curs' || t.real.total > 0.005));
+      return t ? { q: t.q, estat: t.estat, termini: t.termini, import: t.estat === 'tancat' ? t.real.total : t.prev.total } : null;
+    })();
     const fila = (k, v, cls = '') => `<dt>${k}</dt><dd class="${cls}">${v}</dd>`;
     const etiqueta = t => t.pagat ? '<span class="badge ok">Pagat</span>'
       : t.estat === 'tancat' && t.real.total < 0.005 ? '<span class="badge muted">Res a pagar</span>'
@@ -887,18 +825,14 @@ const Views = (() => {
       </section>`;
 
     el.innerHTML = `
-      ${head('Fiscal', 'Autònom en estimació directa simplificada. IVA trimestral (303) i IRPF fraccionat (130).')}
+      ${head('Fiscal')}
+      ${seguent ? heroMin(`Pròxim pagament a Hisenda · T${seguent.q}`, esc(F.eur0(seguent.import)),
+        `${seguent.estat === 'en-curs' ? 'Previsió' : 'A pagar'} fins al ${esc(seguent.termini)} · IVA i IRPF`, 'warn') : heroMin('Hisenda', 'Tot pagat', `Any ${y}`)}
       <div class="toolbar">
         <select data-any aria-label="Any">${anys.map(a => `<option value="${a}" ${a === y ? 'selected' : ''}>${a}</option>`).join('')}</select>
         <span class="spacer"></span>
         ${cfg.quotaAutonoms > 0 && !quotaMes && y === yAvui ? `<button type="button" class="btn-ghost" data-quota>Afegir la quota d’autònoms d’aquest mes (${esc(F.eur(cfg.quotaAutonoms))})</button>` : ''}
       </div>
-      <section class="tiles">
-        ${tile(`Previsió total ${y}`, esc(F.eur(totalAny)), 'Suma dels quatre trimestres (303 + 130)', 'warn')}
-        ${tile('Quota d’autònoms', esc(F.eur(quotesAny)), cfg.quotaAutonoms > 0 ? `${esc(F.eur(cfg.quotaAutonoms))}/mes · deduïble` : 'Configura-la a Ajustos')}
-        ${tile('Ingressos amb retenció', esc(F.pct(exempt.pct)), exempt.exempt ? `≥ 70% el ${exempt.ref}: no cal presentar el 130` : `Per sota del 70% el ${exempt.ref}: cal presentar el 130`)}
-        ${tile('Tipus efectiu estimat', esc(F.pct(rProj.ingressos - rProj.despeses > 0 ? rProj.quota / (rProj.ingressos - rProj.despeses) * 100 : 0)), 'IRPF sobre el benefici de l’any (el que es descompta als imports nets)')}
-      </section>
       <section class="card">
         <div class="card-head"><h2>Què pagues a Hisenda cada trimestre · ${y}</h2>
           <div class="legend"><span><i class="sw c1"></i>IVA (303)</span><span><i class="sw c2"></i>IRPF (130)</span></div></div>
@@ -908,13 +842,22 @@ const Views = (() => {
           return { label: `T${t.q}${t.pagat ? ' · pagat' : t.estat === 'futur' ? ' · previsió' : t.estat === 'en-curs' ? ' · en curs' : ''}`, a: iva, b: irpf };
         }), { noms: ['IVA (303)', 'IRPF (130)'], H: 220 })}
       </section>
-      ${proj ? `<p class="note">Els mesos que falten de ${y} s’estimen amb la mitjana ${proj.mesosBase.length === 1 ? 'del mes anterior' : `dels ${proj.mesosBase.length} mesos anteriors`} amb activitat: ${esc(F.eur(proj.mitjana.ingressos))} d’ingressos i ${esc(F.eur(proj.mitjana.despeses))} de despeses al mes.</p>` : ''}
-      <div class="grid-4">${ts.map(trimCard).join('')}</div>
-      <div class="grid-2">
-        ${rendaCard(rReal, `Renda ${y} · fins avui`, 'Amb les dades reals')}
-        ${y === yAvui ? rendaCard(rProj, `Renda ${y} · previsió anual`, 'Amb els mesos que falten estimats') : ''}
-      </div>
-      <p class="note">Estimació orientativa: escala general d’IRPF, mínim personal de 5.550 €, sense altres rendes, reduccions ni deduccions autonòmiques. Els béns de més de 300 € s’haurien d’amortitzar. Si tens 7% de retenció com a autònom nou, canvia-ho a Ajustos. Confirma les xifres amb la gestoria abans de presentar-les.</p>`;
+      <div class="plegats">
+        ${plega(`Trimestre a trimestre <b>${esc(F.eur0(totalAny))}</b><span class="muted"> · tot l’any</span>`, `
+          <div class="grid-4">${ts.map(trimCard).join('')}</div>
+          ${proj ? `<p class="note">Els mesos que falten de ${y} s’estimen amb la mitjana ${proj.mesosBase.length === 1 ? 'del mes anterior' : `dels ${proj.mesosBase.length} mesos anteriors`} amb activitat: ${esc(F.eur(proj.mitjana.ingressos))} d’ingressos i ${esc(F.eur(proj.mitjana.despeses))} de despeses al mes.</p>` : ''}`)}
+        ${plega(`Renda ${y}`, `<div class="grid-2">
+          ${rendaCard(rReal, `Fins avui`, 'Amb les dades reals')}
+          ${y === yAvui ? rendaCard(rProj, `Previsió anual`, 'Amb els mesos que falten estimats') : ''}
+        </div>`)}
+        ${plega('Altres dades', `<div class="tiles">
+          ${tile('Quota d’autònoms', esc(F.eur(quotesAny)), cfg.quotaAutonoms > 0 ? `${esc(F.eur(cfg.quotaAutonoms))}/mes · deduïble` : 'Configura-la a Ajustos')}
+          ${tile('Ingressos amb retenció', esc(F.pct(exempt.pct)), exempt.exempt ? `≥ 70% el ${exempt.ref}: no cal presentar el 130` : `Per sota del 70% el ${exempt.ref}: cal presentar el 130`)}
+          ${tile('Tipus efectiu estimat', esc(F.pct(rProj.ingressos - rProj.despeses > 0 ? rProj.quota / (rProj.ingressos - rProj.despeses) * 100 : 0)), 'IRPF sobre el benefici de l’any')}
+        </div>
+        <p class="note">Autònom en estimació directa simplificada. IVA trimestral (303) i IRPF fraccionat (130).</p>
+        <p class="note">Estimació orientativa: escala general d’IRPF, mínim personal de 5.550 €, sense altres rendes, reduccions ni deduccions autonòmiques. Els béns de més de 300 € s’haurien d’amortitzar. Si tens 7% de retenció com a autònom nou, canvia-ho a Ajustos. Confirma les xifres amb la gestoria abans de presentar-les.</p>`)}
+      </div>`;
 
     el.querySelector('[data-any]').addEventListener('change', e => { ui.fiscalAny = +e.target.value; ctx.render(); });
     el.querySelectorAll('[data-pagat]').forEach(c => c.addEventListener('change', async () => {

@@ -37,6 +37,18 @@ const Charts = (() => {
       tip.style.transform = `translate(${x}px, ${y}px)`;
     }, { passive: true });
     document.addEventListener('pointerleave', () => { tip.hidden = true; });
+    // En pantalles tàctils: tocar un element el mostra; tocar fora l'amaga.
+    document.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse') return;
+      const t = e.target.closest && e.target.closest('[data-tip]');
+      if (!t) { tip.hidden = true; return; }
+      tip.innerHTML = t.getAttribute('data-tip');
+      tip.hidden = false;
+      const r = tip.getBoundingClientRect();
+      const x = Math.min(Math.max(8, e.clientX - r.width / 2), window.innerWidth - r.width - 8);
+      const y = e.clientY - r.height - 16 < 8 ? e.clientY + 20 : e.clientY - r.height - 16;
+      tip.style.transform = `translate(${x}px, ${y}px)`;
+    }, { passive: true });
   }
   const tipAttr = html => `data-tip="${esc(html)}"`;
 
@@ -103,7 +115,7 @@ const Charts = (() => {
     });
     if (opts.avg != null) {
       const ya = y(opts.avg);
-      s += `<line class="avg" x1="${pl}" x2="${W - pr}" y1="${ya}" y2="${ya}"/><text class="avg-label" x="${W - pr}" y="${ya - 6}" text-anchor="end">${esc(opts.nomMitjana || 'Mitjana')} ${esc(Fmt.eur(opts.avg))}</text>`;
+      s += `<line class="avg" x1="${pl}" x2="${W - pr}" y1="${ya}" y2="${ya}"/><text class="avg-label" x="${W - pr}" y="${ya - 6}" text-anchor="end">${esc(opts.nomMitjana || 'Mitjana')} ${esc(Fmt.eur0(opts.avg))}</text>`;
     }
     return s + '</svg>';
   }
@@ -129,12 +141,12 @@ const Charts = (() => {
     });
     const llegenda = items.map((it, i) => `
       <li ${tipAttr(`<b>${esc(it.label)}</b><br>${esc(Fmt.eur(it.value))}${it.detall ? `<br>${it.detall}` : ''}`)}><i class="sw ${it.altres ? 'c-altres' : `c${i + 1}`}"></i>
-        <span class="lg-label">${esc(it.label)}</span><span class="lg-val">${esc(Fmt.eur(it.value))}</span><span class="lg-pct">${esc(Fmt.pct(it.value / total * 100))}</span></li>`).join('');
+        <span class="lg-label">${esc(it.label)}</span><span class="lg-pct">${esc(Fmt.pct(it.value / total * 100))}</span></li>`).join('');
     return `<div class="donut">
       <div class="donut-fig" style="width:${mida}px;height:${mida}px">
         <svg viewBox="0 0 200 200" role="img" aria-label="${esc(opts.aria || 'Distribució')}"><g transform="rotate(-90 100 100)">
           <circle r="${r}" cx="100" cy="100" fill="none" stroke-width="${gruix}" class="arc-bg"/>${arcs}</g></svg>
-        <div class="donut-centre"><strong>${esc(opts.centre ?? Fmt.eur(total))}</strong>${opts.sub ? `<span>${esc(opts.sub)}</span>` : ''}</div>
+        <div class="donut-centre"><strong>${esc(opts.centre ?? Fmt.eur0(total))}</strong>${opts.sub ? `<span>${esc(opts.sub)}</span>` : ''}</div>
       </div>
       <ul class="legend-list">${llegenda}</ul>
     </div>`;
@@ -168,9 +180,25 @@ const Charts = (() => {
     return `<ul class="hbars">${items.map(i => `
       <li ${tipAttr(`<b>${esc(i.label)}</b><br>${esc(Fmt.eur(i.value))}${total ? ` · ${esc(Fmt.pct(i.value / total * 100))}` : ''}${i.sub ? `<br>${esc(i.sub)}` : ''}`)}><span class="hb-label">${esc(i.label)}</span>
       <span class="hb-track"><span class="hb-fill" style="width:${(i.value / max * 100).toFixed(1)}%"></span></span>
-      <span class="hb-val">${esc(Fmt.eur(i.value))}</span></li>`).join('')}</ul>`;
+      <span class="hb-val">${esc(Fmt.eur0(i.value))}</span></li>`).join('')}</ul>`;
+  }
+
+  // Línia mínima sense eixos ni xifres (per sota d'una xifra gran). points: [{ label, value }]
+  function spark(points, opts = {}) {
+    if (points.length < 2) return '';
+    const W = 300, H = opts.H || 56, p = 4;
+    const vals = points.map(q => q.value), lo = Math.min(...vals), hi = Math.max(...vals), rang = hi - lo || 1;
+    const x = i => p + (W - 2 * p) * i / (points.length - 1);
+    const y = v => p + (H - 2 * p) * (1 - (v - lo) / rang);
+    const pts = points.map((q, i) => `${x(i).toFixed(1)},${y(q.value).toFixed(1)}`).join(' ');
+    const ult = points[points.length - 1];
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(opts.aria || 'Evolució')}">
+      <polygon class="area" points="${x(0)},${H} ${pts} ${x(points.length - 1)},${H}"/>
+      <polyline class="line" points="${pts}" vector-effect="non-scaling-stroke"/>
+      ${points.map((q, i) => `<rect class="hit-area" x="${(x(i) - (W - 2 * p) / (points.length - 1) / 2).toFixed(1)}" y="0" width="${((W - 2 * p) / (points.length - 1)).toFixed(1)}" height="${H}" ${tipAttr(`<b>${esc(q.label)}</b><br>${esc(Fmt.eur(q.value))}`)}/>`).join('')}
+    </svg><div class="spark-eix"><span>${esc(points[0].label)}</span><span>${esc(ult.label)}</span></div>`;
   }
 
   initTip();
-  return { bars, columns, donut, line, hbars };
+  return { bars, columns, donut, line, hbars, spark };
 })();
