@@ -1,0 +1,12 @@
+# Repositori PÚBLIC: només l'app. Les dades (dades/), les notes i les eines no s'hi pugen mai.
+*
+!.gitignore
+!.nojekyll
+!index.html
+!manifest.webmanifest
+!css/
+!css/**
+!js/
+!js/**
+!icons/
+!icons/**

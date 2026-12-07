@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com; form-action 'none'; object-src 'none'; frame-src 'none'">
+  <title>Finances</title>
+  <!-- App instal·lable (pantalla d'inici del mòbil i escriptori) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Finances">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="theme-color" content="#0b0d10">
+  <link rel="stylesheet" href="css/styles.css?v=16">
+</head>
+<body>
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div id="lock" class="lock" hidden></div>
+
+  <div id="app" class="app" hidden>
+    <aside class="nav">
+      <div class="brand">Ruben<span>Blasco</span></div>
+      <nav>
+        <a href="#resum" data-nav="resum">Resum</a>
+        <a href="#moviments" data-nav="moviments">Moviments</a>
+        <a href="#patrimoni" data-nav="patrimoni">Patrimoni</a>
+        <a href="#fiscal" data-nav="fiscal">Fiscal</a>
+        <a href="#ajustos" data-nav="ajustos">Ajustos</a>
+      </nav>
+      <button type="button" class="btn-ghost lock-btn" data-lock>Bloquejar</button>
+    </aside>
+    <main id="view"></main>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="js/format.js?v=16"></script>
+  <script src="js/crypto.js?v=16"></script>
+  <script src="js/remot.js?v=16"></script>
+  <script src="js/fiscal.js?v=16"></script>
+  <script src="js/store.js?v=16"></script>
+  <script src="js/charts.js?v=16"></script>
+  <script src="js/views.js?v=16"></script>
+  <script src="js/fx.js?v=16"></script>
+  <script src="js/app.js?v=16"></script>
+</body>
+</html>
