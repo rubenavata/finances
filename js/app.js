@@ -79,12 +79,61 @@
   }
   let ultimToc = 0;
 
-  // Face ID automàtic: en obrir l'app i en tornar-hi amb la pantalla bloquejada.
-  let faceIdSol = true, demanarFaceId = null;
+  // Face ID: en obrir l'app (o tornar-hi) només es veu la icona i es demana Face ID directament.
+  // Si no et reconeix o el cancel·les, apareix la pantalla amb la contrasenya.
+  let faceIdSol = true;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { faceIdSol = true; return; }
-    if (faceIdSol && !lockEl.hidden && demanarFaceId) { faceIdSol = false; setTimeout(demanarFaceId, 250); }
+    if (faceIdSol && !lockEl.hidden && Store.connectat() && Bio.activat()) pantallaFaceId();
   });
+
+  async function entrar() {
+    lockEl.hidden = true;
+    lockEl.innerHTML = '';
+    appEl.hidden = false;
+    resetIdle();
+    await sincronitzar(true);
+    render();
+  }
+
+  // mode: 'auto' (demana Face ID sol si toca), 'toc' (l'has demanat tu)
+  function pantallaFaceId(mode = 'auto') {
+    lockEl.hidden = false;
+    lockEl.innerHTML = `
+      <div class="splash" data-splash role="button" tabindex="0" aria-label="Entrar amb Face ID">
+        <img class="splash-icon" src="icons/icon-192.png" alt="">
+        <p class="splash-hint" hidden>Toca per entrar amb Face ID</p>
+      </div>
+      <button type="button" class="splash-pw" data-amb-contrasenya hidden>Entrar amb la contrasenya</button>`;
+    const splash = lockEl.querySelector('[data-splash]'), hint = lockEl.querySelector('.splash-hint'), pw = lockEl.querySelector('[data-amb-contrasenya]');
+    let enCurs = false;
+    const ajuda = () => { hint.hidden = false; pw.hidden = false; };
+    const tAjuda = setTimeout(ajuda, 3000); // si al cap d'una estona no ha passat res, que es vegi què fer
+    const provar = async auto => {
+      if (enCurs) return;
+      enCurs = true;
+      const t0 = Date.now();
+      try {
+        await Store.obrirAmbClau(await Bio.obrir());
+        clearTimeout(tAjuda);
+        await entrar();
+      } catch (ex) {
+        enCurs = false;
+        if (ex.caducat) { Bio.desactivar(); clearTimeout(tAjuda); showLock(ex.message, true); return; }
+        // Resposta immediata en demanar-lo sol: el mòbil no ha deixat obrir Face ID sense un toc.
+        if (auto && ex.name === 'NotAllowedError' && Date.now() - t0 < 1500) { ajuda(); return; }
+        // No t'ha reconegut o l'has cancel·lat: contrasenya.
+        clearTimeout(tAjuda);
+        showLock(ex.name === 'NotAllowedError' ? '' : (ex.message || 'No s’ha pogut obrir amb Face ID.'), true);
+      }
+    };
+    splash.addEventListener('click', () => provar(false));
+    splash.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); provar(false); } });
+    pw.addEventListener('click', () => { clearTimeout(tAjuda); showLock('', true); });
+    if (mode === 'toc') provar(false);
+    else if (faceIdSol && !document.hidden) { faceIdSol = false; provar(true); }
+    else ajuda(); // bloquejada a mà o en segon pla: un toc i entres
+  }
 
   function lock(msg = '', manual = false) {
     if (manual) faceIdSol = false; // l'has bloquejat tu: no el tornem a demanar fins que tornis a l'app
@@ -96,8 +145,10 @@
     showLock(msg);
   }
 
-  function showLock(msg = '') {
+  // ambContrasenya: mostra la pantalla amb la contrasenya encara que hi hagi Face ID (després d'un intent fallit)
+  function showLock(msg = '', ambContrasenya = false) {
     const nou = !Store.connectat(); // primer cop en aquest dispositiu: cal el codi d'accés de GitHub
+    if (!nou && !ambContrasenya && Bio.activat()) return pantallaFaceId();
     lockEl.hidden = false;
     lockEl.innerHTML = `
       <div class="lock-card">
@@ -105,7 +156,7 @@
         <h1>${nou ? 'Connecta aquest dispositiu' : 'Desbloqueja'}</h1>
         <p class="muted">${nou ? 'Només el primer cop: enganxa el codi d’accés de GitHub i escriu la contrasenya de les finances.' : 'Les teves finances, xifrades i sincronitzades entre el PC i el mòbil.'}</p>
         ${msg ? `<p class="lock-msg">${Fmt.esc(msg)}</p>` : ''}
-        ${!nou && Bio.activat() ? '<button type="button" class="btn-primary block" data-faceid>Entrar amb Face ID</button><p class="muted" style="text-align:center;margin:0">o amb la contrasenya</p>' : ''}
+        ${!nou && Bio.activat() ? '<button type="button" class="btn-ghost block" data-faceid>Tornar a provar Face ID</button>' : ''}
         <form class="fields one" novalidate>
           ${nou ? '<label>Codi d’accés de GitHub<input type="password" name="token" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></label>' : ''}
           <input type="text" name="username" autocomplete="username" value="ruben" tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
@@ -118,41 +169,9 @@
       </div>`;
 
     const form = lockEl.querySelector('form'), err = lockEl.querySelector('.err'), btn = form.querySelector('button');
-    const bio = lockEl.querySelector('[data-faceid]');
-    // Amb Face ID activat no obrim el teclat: el botó és el camí principal.
-    if (!bio) setTimeout(() => (nou ? form.token : form.pw).focus(), 30);
-
-    const entrar = async () => {
-      lockEl.hidden = true;
-      lockEl.innerHTML = '';
-      appEl.hidden = false;
-      resetIdle();
-      await sincronitzar(true);
-      render();
-    };
-
-    const ambFaceId = async auto => {
-      if (!bio || bio.disabled) return;
-      err.textContent = '';
-      bio.disabled = true;
-      bio.textContent = 'Obrint…';
-      try {
-        await Store.obrirAmbClau(await Bio.obrir());
-        await entrar();
-      } catch (ex) {
-        if (ex.caducat) Bio.desactivar();
-        // Si s'ha demanat sol i el mòbil no ho ha deixat (o l'has cancel·lat), no molestem: queda el botó.
-        if (!(auto && ex.name === 'NotAllowedError')) {
-          err.textContent = ex.name === 'NotAllowedError' ? 'Face ID cancel·lat. Torna-ho a provar o entra amb la contrasenya.' : (ex.message || 'No s’ha pogut obrir amb Face ID.');
-        }
-        bio.disabled = false;
-        bio.textContent = 'Entrar amb Face ID';
-      }
-    };
-    bio?.addEventListener('click', () => ambFaceId(false));
-    demanarFaceId = () => ambFaceId(true);
-    // Face ID directe en obrir l'app o en tornar-hi (no just després de bloquejar a mà).
-    if (bio && faceIdSol && !document.hidden) { faceIdSol = false; setTimeout(demanarFaceId, 250); }
+    // Amb Face ID la contrasenya és el pla B: obrim el teclat directament.
+    setTimeout(() => (nou ? form.token : form.pw).focus(), 30);
+    lockEl.querySelector('[data-faceid]')?.addEventListener('click', () => pantallaFaceId('toc'));
 
     form.addEventListener('submit', async e => {
       e.preventDefault();
