@@ -10,7 +10,7 @@
     t.textContent = msg;
     t.className = 'toast ' + tipus;
     t.hidden = false;
-    Sons.toca(tipus === 'err' ? 'mal' : 'be');
+    globalThis.Sons?.toca(tipus === 'err' ? 'mal' : 'be');
     clearTimeout(t._h);
     t._h = setTimeout(() => { t.hidden = true; }, 3500);
   }

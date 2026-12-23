@@ -172,7 +172,7 @@ const Xat = (() => {
         }
         try { await ctx.save(); }
         catch { const i = s.moviments.indexOf(mov); if (i >= 0) s.moviments.splice(i, 1); return pinta(); }
-        h.id = mov.id; h.fet = true; Sons.toca('be'); pinta();
+        h.id = mov.id; h.fet = true; globalThis.Sons?.toca('be'); pinta();
       }
     });
     pinta();

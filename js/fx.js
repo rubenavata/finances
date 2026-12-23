@@ -24,5 +24,16 @@ const Fx = (() => {
     });
   }
 
-  return { countUp, reduce };
+  // Només els crida una arrencada antiga que el mòbil tenia guardada (barreja de versions):
+  // no han de fallar mai, i es torna a carregar la pàgina per agafar-ho tot nou.
+  function particles() {
+    try {
+      if (Date.now() - (+sessionStorage.getItem('avata-finances:barreja') || 0) < 60000) return;
+      sessionStorage.setItem('avata-finances:barreja', Date.now());
+      location.reload();
+    } catch { /* continua amb el que hi ha */ }
+  }
+  const glow = () => {};
+
+  return { countUp, reduce, particles, glow };
 })();

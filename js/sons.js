@@ -48,3 +48,4 @@ const Sons = (() => {
 
   return { toca, actiu, posa(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch { /* només aquesta visita */ } } };
 })();
+globalThis.Sons = Sons;
