@@ -1,6 +1,7 @@
 // Estat de l'aplicació, desat xifrat al núvol (Remot). Importació i exportació CSV.
 const Store = (() => {
-  const VAULT = 'vault.json', CSVF = 'csv.json';
+  const VAULT = 'vault.json', CSVF = 'csv.json', HOOBAF = 'hooba.json';
+  const HOOBA_DES_DE = '2026-10-01'; // el que és anterior ja es va apuntar i revisar a mà
 
   const CATEGORIES = {
     personal: {
@@ -115,7 +116,7 @@ const Store = (() => {
       const especial = get(idx.ambit).toLowerCase();
       // Files especials: ajustos, pagaments reals a Hisenda i saldos de patrimoni.
       // S'apliquen una sola vegada, per no trepitjar el que canviïs després a l'app.
-      const esp = especial === 'config' || especial === 'hisenda' || especial === 'patrimoni' || especial === 'subscripcio' || especial.startsWith('esborrar:');
+      const esp = especial === 'config' || especial === 'hisenda' || especial === 'patrimoni' || especial === 'subscripcio' || especial === 'clau' || especial.startsWith('esborrar:');
       const sig = r.map(v => v.trim()).join('|');
       if (esp && aplicats.has(sig)) continue;
       if (esp) { aplicats.add(sig); state.aplicats.push(sig); }
@@ -124,6 +125,7 @@ const Store = (() => {
         if (k in cfg) { cfg[k] = imp; especials++; } else errors++;
         continue;
       }
+      if (especial === 'clau') { state.hoobaKey = get(idx.nota); especials++; continue; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { errors++; continue; }
       // "esborrar:<ambit>" elimina un moviment importat abans que ha quedat corregit.
       if (especial.startsWith('esborrar:')) {
@@ -203,6 +205,30 @@ const Store = (() => {
     return { afegits, duplicats, errors, especials };
   }
 
+  // Factures de Hooba. Es reconeixen pel número, que és a la nota: no es dupliquen mai.
+  function importHooba(factures) {
+    let afegits = 0, cobrades = 0;
+    for (const f of factures) {
+      if (!f.num || f.data < HOOBA_DES_DE || !(f.base > 0)) continue;
+      const hiSon = state.moviments.filter(m => m.ambit === 'activitat' && m.tipus === 'ingres' && (m.nota || '').includes(f.num));
+      if (hiSon.length) {
+        // Mai es desfà un cobrament
+        if (f.cobrada) for (const m of hiSon) if (m.cobrat === false) { m.cobrat = true; m.dataCobrament = Fmt.today(); cobrades++; }
+        continue;
+      }
+      if (state.esborrats.some(x => x.includes(f.num))) continue;
+      state.moviments.push({
+        id: uid(), creat: Date.now(), data: f.data, ambit: 'activitat', tipus: 'ingres', categoria: 'serveis',
+        import: Fmt.r2(f.base), nota: `${f.num} ${f.client}`,
+        ivaPct: f.irpf ? state.config.iva : Math.round((f.total / f.base - 1) * 100),
+        retencioPct: f.irpf ? state.config.retencioIRPF : 0,
+        deduible: true, cobrat: f.cobrada, ...(f.cobrada ? { dataCobrament: f.data } : {}),
+      });
+      afegits++;
+    }
+    return { afegits, cobrades };
+  }
+
   // Crea el càrrec de cada subscripció per a cada mes fins avui (sense duplicar).
   function generarSubscripcions(avui = Fmt.today()) {
     let n = 0;
@@ -240,7 +266,7 @@ const Store = (() => {
   }
 
   return {
-    CATEGORIES, uid, importCSV, exportCSV, firma, generarSubscripcions,
+    CATEGORIES, uid, importCSV, importHooba, exportCSV, firma, generarSubscripcions,
     get state() { return state; },
     connectat: () => Remot.connectat(),
 
@@ -297,6 +323,15 @@ const Store = (() => {
       const { csv } = await Vault.decrypt(key, env);
       csvSha = Remot.sha(CSVF);
       return csv;
+    },
+
+    // Les factures que porta la tasca de GitHub, xifrades amb una clau a part.
+    async llegirHooba() {
+      if (!state.hoobaKey) return null;
+      const env = await Remot.llegir(HOOBAF);
+      if (!env) return null;
+      try { return (await Vault.decrypt(await Vault.importKey(state.hoobaKey), env)).factures; }
+      catch { return null; }
     },
 
     lock() { key = null; salt = null; state = null; darrer = null; csvSha = null; Remot.token = null; sess.del(); },

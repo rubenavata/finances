@@ -648,3 +648,18 @@ body { -webkit-tap-highlight-color: transparent; }
 }
 @keyframes splash-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .splash-icon, .splash-hint { animation: none; } }
+
+/* Despesa ràpida */
+.nova-link { display: block; text-align: center; text-decoration: none; margin-bottom: 14px; }
+.nova { display: flex; flex-direction: column; gap: 14px; max-width: 520px; }
+.nova .nova-import { font-size: 2.4rem; text-align: center; width: 100%; }
+.nova-cats { display: flex; flex-wrap: wrap; gap: 8px; }
+.nova-cats input { position: absolute; opacity: 0; pointer-events: none; }
+.nova-cats span { display: inline-block; padding: 9px 12px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+.nova-cats input:checked + span { background: rgba(127, 209, 174, .18); border-color: #7fd1ae; }
+.nova-cats input:focus-visible + span { outline: 2px solid #7fd1ae; }
+.nova-nota { width: 100%; font-size: 16px; }
+.nova-pagar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.nova-pagar button { padding: 18px; font-size: 1.1rem; }
+.nova-fet { text-align: center; max-width: 520px; }
+.nova-ok { font-size: 3rem; margin: 0; color: #7fd1ae; }

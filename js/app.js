@@ -2,7 +2,7 @@
 (() => {
   const $ = s => document.querySelector(s);
   const lockEl = $('#lock'), appEl = $('#app'), viewEl = $('#view');
-  const RUTES = ['resum', 'moviments', 'patrimoni', 'fiscal', 'ajustos'];
+  const RUTES = ['resum', 'moviments', 'patrimoni', 'fiscal', 'ajustos', 'nova'];
   let idle = null;
 
   function toast(msg, tipus = 'ok') {
@@ -55,6 +55,10 @@
       const csv = await Store.llegirCSV();
       const r = csv ? Store.importCSV(csv) : { afegits: 0, especials: 0 };
       r.afegits += Store.generarSubscripcions();
+      try {
+        const fh = await Store.llegirHooba();
+        if (fh) { const h = Store.importHooba(fh); r.afegits += h.afegits; r.especials += h.cobrades; }
+      } catch (e) { console.warn('Hooba:', e.message); }
       if (r.afegits || r.especials) await ctx.save();
       const nous = r.afegits || r.especials;
       if (nous) toast(`Dades actualitzades: ${r.afegits} moviments nous${r.especials ? ` · ${r.especials} ajustos` : ''}`);
