@@ -649,17 +649,53 @@ body { -webkit-tap-highlight-color: transparent; }
 @keyframes splash-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .splash-icon, .splash-hint { animation: none; } }
 
-/* Despesa ràpida */
+/* Xat per apuntar */
 .nova-link { display: block; text-align: center; text-decoration: none; margin-bottom: 14px; }
-.nova { display: flex; flex-direction: column; gap: 14px; max-width: 520px; }
-.nova .nova-import { font-size: 2.4rem; text-align: center; width: 100%; }
-.nova-cats { display: flex; flex-wrap: wrap; gap: 8px; }
-.nova-cats input { position: absolute; opacity: 0; pointer-events: none; }
-.nova-cats span { display: inline-block; padding: 9px 12px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
-.nova-cats input:checked + span { background: rgba(127, 209, 174, .18); border-color: #7fd1ae; }
-.nova-cats input:focus-visible + span { outline: 2px solid #7fd1ae; }
-.nova-nota { width: 100%; font-size: 16px; }
-.nova-pagar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.nova-pagar button { padding: 18px; font-size: 1.1rem; }
-.nova-fet { text-align: center; max-width: 520px; }
-.nova-ok { font-size: 3rem; margin: 0; color: #7fd1ae; }
+.xat-boto { position: fixed; right: 18px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 30; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #7fd1ae, #7fd1ff); box-shadow: 0 12px 30px -10px rgba(127, 209, 174, .9); }
+.xat-boto svg { width: 28px; height: 28px; fill: none; stroke: #06120d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (min-width: 861px) { .xat-boto { bottom: 24px; right: 24px; } }
+.es-xat .xat-boto { display: none; }
+.xat { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 150px); max-width: 620px; margin: 0 auto; }
+.xat-llista { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.bombolla { padding: 11px 14px; border-radius: 18px; max-width: 88%; }
+.bombolla.bot { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--line); border-bottom-left-radius: 5px; }
+.bombolla.jo { align-self: flex-end; background: linear-gradient(135deg, #7fd1ae, #7fd1ff); color: #06120d; border-bottom-right-radius: 5px; }
+.fitxa { width: 100%; max-width: 100%; }
+.fitxa p { margin: 4px 0; }
+.fitxa-cap { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.fitxa-cap strong { font-size: 1.8rem; }
+.fitxa .fila { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; scrollbar-width: none; }
+.fitxa .fila button, .xat-exemples button { flex: 0 0 auto; background: none; color: var(--muted); border: 1px solid var(--line-2); border-radius: 999px; padding: 7px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+.fitxa .fila button.on { background: rgba(127, 209, 174, .18); border-color: #7fd1ae; color: var(--text); }
+.desar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.desar button { padding: 13px; }
+.fitxa-ok { color: #7fd1ae; }
+.fitxa-ok .link { background: none; border: 0; cursor: pointer; margin-left: 10px; }
+.xat-exemples { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; }
+.xat-peu form { display: flex; gap: 8px; }
+.xat-peu input { flex: 1; min-width: 0; font-size: 16px; border-radius: 999px; padding: 13px 16px; }
+.xat-peu form button { width: 48px; border-radius: 50%; font-size: 20px; }
+@media (max-width: 860px) { .app:not(.es-xat) #view { padding-bottom: 150px; } }
+
+/* Icones de categoria */
+.ico { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); font-style: normal; font-size: 20px; }
+.ico.gran { width: 52px; height: 52px; flex-basis: 52px; font-size: 28px; }
+.mov-rows li { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.mov-list li { grid-template-columns: auto auto minmax(0, 1fr) auto auto; }
+.fitxa-cap { justify-content: flex-start; align-items: center; }
+.fitxa-cap span { margin-left: auto; text-align: right; }
+.cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; padding: 6px 0; }
+.cats button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 1px solid var(--line-2); border-radius: 14px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; line-height: 1.2; cursor: pointer; }
+.cats i { font-style: normal; font-size: 24px; }
+.cats button.on { background: rgba(127, 209, 174, .18); border-color: #7fd1ae; color: var(--text); }
+
+/* Ull: imports difuminats */
+.ull { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 14px; z-index: 40; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line-2); color: var(--text); cursor: pointer; }
+.ull svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.ull .ratlla { display: none; }
+.privat .ull .ratlla { display: inline; }
+.privat .ull { border-color: #7fd1ae; color: #7fd1ae; }
+.privat .imp, .privat .tip .imp, .privat input[inputmode="decimal"], .privat .xat .jo { filter: blur(9px); user-select: none; -webkit-user-select: none; }
+/* Safari no difumina text dins dels gràfics: s'amaga */
+.privat svg .imp { filter: none; fill: transparent; }
+@media (max-width: 520px) { .mov-list li { grid-template-columns: auto auto minmax(0, 1fr) auto; } }

@@ -45,7 +45,7 @@ const Views = (() => {
     let total = 0;
     for (const m of s.moviments) {
       if (m.tipus === 'ingres') {
-        if (!esCobrat(m)) continue;
+        if (!esCobrat(m) || m.pagament === 'efectiu') continue;
         const d = m.dataCobrament || m.data;
         if (d > desde && d <= fins) total += importCaixa(m);
       } else if (m.pagament !== 'efectiu' && m.data > desde && m.data <= fins) total -= importCaixa(m);
@@ -211,7 +211,7 @@ const Views = (() => {
 
   function movList(movs) {
     return `<ul class="mov-list">${movs.map(m => `
-      <li><span class="mov-date">${F.date(m.data).slice(0, 5)}</span>
+      <li><i class="ico" aria-hidden="true">${Xat.icona(m)}</i><span class="mov-date">${F.date(m.data).slice(0, 5)}</span>
         <span class="mov-main"><span>${esc(catLabel(m))}</span>${m.nota ? `<span class="muted small">${esc(m.nota)}</span>` : ''}</span>
         <span class="chip ${m.ambit}">${ambitLabel(m.ambit)}</span>
         <span class="num">${importHTML(m)}</span></li>`).join('')}</ul>`;
@@ -437,7 +437,7 @@ const Views = (() => {
 
     el.innerHTML = `
       ${head('Moviments')}
-      <a href="#nova" class="btn-primary block nova-link">＋ Despesa ràpida</a>
+      <a href="#nova" class="btn-primary block nova-link">＋ Apuntar al xat</a>
       <details class="plega afegir" data-form-mov${ui.formObert ? ' open' : ''}><summary><span class="plega-tit">＋ Afegir un moviment</span><i class="plega-chev" aria-hidden="true"></i></summary><div class="plega-cos">
       <form id="mf" class="form" autocomplete="off" novalidate>
         <input type="hidden" name="id">
@@ -501,6 +501,7 @@ const Views = (() => {
               : `IVA ${F.eur(l.iva)}${m.deduible === false ? ' · no deduïble' : ''}`;
             const titol = act && m.tipus === 'ingres' ? nomClient(m.nota) : (m.nota || catLabel(m)).replace(/ · subscripció$/, '');
             return `<li ${detall ? `data-tip="${esc(`<b>${esc(m.nota || catLabel(m))}</b><br>${detall}`)}"` : ''}>
+              <i class="ico" aria-hidden="true">${Xat.icona(m)}</i>
               <div class="mr-main">
                 <span class="mr-tit">${esc(titol)}</span>
                 <span class="mr-sub">${F.date(m.data).slice(0, 5)} · ${esc(catLabel(m))}${act ? ' · Avata' : ''}${m.pagament === 'efectiu' ? ' · Efectiu' : m.pagament === 'targeta' ? ' · Targeta' : ''}</span>
@@ -975,69 +976,5 @@ const Views = (() => {
     });
   }
 
-  // ---------- DESPESA RÀPIDA (drecera del mòbil: #nova) ----------
-  const esborrany = { import: '', ambit: 'personal', categoria: '', nota: '' }; // es conserva si la pantalla es redibuixa
-
-  function nova(el, ctx) {
-    const s = Store.state, e = esborrany;
-    const cats = Store.CATEGORIES[e.ambit].despesa;
-    if (!cats[e.categoria]) {
-      const ultim = [...s.moviments].reverse().find(m => m.pagament && m.ambit === e.ambit && cats[m.categoria]);
-      e.categoria = ultim ? ultim.categoria : 'altres';
-    }
-    el.innerHTML = `
-      ${head('Nova despesa')}
-      <form class="card nova" autocomplete="off" novalidate>
-        <input class="nova-import" name="import" inputmode="decimal" placeholder="0,00 €" aria-label="Import" value="${esc(e.import)}">
-        <div class="seg" role="group" aria-label="Àmbit">
-          <label><input type="radio" name="ambit" value="personal" ${e.ambit === 'personal' ? 'checked' : ''}><span>Personal</span></label>
-          <label><input type="radio" name="ambit" value="activitat" ${e.ambit === 'activitat' ? 'checked' : ''}><span>Avata Studio</span></label>
-        </div>
-        <div class="nova-cats" role="group" aria-label="Categoria">${Object.entries(cats).map(([k, v]) =>
-          `<label><input type="radio" name="categoria" value="${k}" ${e.categoria === k ? 'checked' : ''}><span>${esc(v)}</span></label>`).join('')}</div>
-        <input class="nova-nota" name="nota" maxlength="120" placeholder="Nota (opcional)" value="${esc(e.nota)}">
-        ${e.ambit === 'activitat' ? `<p class="muted small">Posa el total pagat: l’IVA (${s.config.iva}%) es separa sol.</p>` : ''}
-        <div class="nova-pagar">
-          <button class="btn-primary" value="targeta">Targeta</button>
-          <button class="btn-primary" value="efectiu">Efectiu</button>
-        </div>
-      </form>`;
-    const form = el.querySelector('form');
-    form.addEventListener('input', ev => { if (ev.target.name in e) e[ev.target.name] = ev.target.value; });
-    form.addEventListener('change', ev => { if (ev.target.name === 'ambit') ctx.render(); });
-    form.addEventListener('submit', async ev => {
-      ev.preventDefault();
-      const pagament = ev.submitter?.value; // la tecla Intro no desa: cal dir com has pagat
-      const total = F.r2(F.num(e.import));
-      if (!pagament) return;
-      if (!(total > 0)) { form.import.focus(); return ctx.toast('Posa un import més gran que zero', 'err'); }
-      const act = e.ambit === 'activitat';
-      const iva = act && e.categoria !== 'quota-autonoms' ? s.config.iva : 0;
-      form.querySelectorAll('button').forEach(b => { b.disabled = true; });
-      const mov = {
-        id: Store.uid(), creat: Date.now(), data: F.today(), ambit: e.ambit, tipus: 'despesa', categoria: e.categoria,
-        import: F.r2(total / (1 + iva / 100)), nota: e.nota.trim(), ivaPct: iva, retencioPct: 0, deduible: true, cobrat: true, pagament,
-      };
-      s.moviments.push(mov);
-      try { await ctx.save(); }
-      catch {
-        const i = s.moviments.indexOf(mov);
-        if (i >= 0) s.moviments.splice(i, 1);
-        form.querySelectorAll('button').forEach(b => { b.disabled = false; });
-        return;
-      }
-      Object.assign(e, { import: '', nota: '' });
-      el.innerHTML = `
-        <section class="card nova-fet">
-          <p class="nova-ok">✓</p>
-          <h2>${esc(F.eur(total))} · ${pagament === 'efectiu' ? 'Efectiu' : 'Targeta'}</h2>
-          <p class="muted">${esc(cats[mov.categoria])}</p>
-          <button type="button" class="btn-primary block" data-altra>Una altra</button>
-          <a href="#resum" class="link">Anar al resum</a>
-        </section>`;
-      el.querySelector('[data-altra]').addEventListener('click', () => ctx.render());
-    });
-  }
-
-  return { resum, moviments, patrimoni: patrimoniView, fiscal, ajustos, nova };
+  return { resum, moviments, patrimoni: patrimoniView, fiscal, ajustos };
 })();

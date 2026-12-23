@@ -41,7 +41,8 @@
     const el = document.createElement('div');
     el.className = 'page' + (nova ? ' enter' : '');
     viewEl.replaceChildren(el);
-    Views[nom](el, ctx);
+    appEl.classList.toggle('es-xat', nom === 'nova');
+    if (nom === 'nova') Xat.view(el, ctx); else Views[nom](el, ctx);
     if (nova) { Fx.countUp(el); window.scrollTo({ top: 0 }); }
   }
   let ultimaRuta = null;
