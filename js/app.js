@@ -10,6 +10,7 @@
     t.textContent = msg;
     t.className = 'toast ' + tipus;
     t.hidden = false;
+    Sons.toca(tipus === 'err' ? 'mal' : 'be');
     clearTimeout(t._h);
     t._h = setTimeout(() => { t.hidden = true; }, 3500);
   }
@@ -223,8 +224,21 @@
   window.addEventListener('focus', syncEnTornar);
   setInterval(syncEnTornar, 60000);
 
-  Fx.particles($('#bg'));
-  Fx.glow(document.body);
+  // Versió nova publicada: es recarrega sola en obrir l'app o en tornar-hi (un sol intent per versió, mai mentre escrius).
+  const versio = t => (t.match(/js\/app\.js\?v=(\d+)/) || [])[1];
+  async function mirarVersio() {
+    if (document.hidden || !location.protocol.startsWith('http')) return;
+    try {
+      const nova = versio(await (await fetch('index.html', { cache: 'no-store' })).text());
+      const escrivint = document.activeElement?.matches('input, select') && document.activeElement.value;
+      if (!nova || nova === versio(document.documentElement.innerHTML) || escrivint || sessionStorage.getItem('avata-finances:versio') === nova) return;
+      sessionStorage.setItem('avata-finances:versio', nova);
+      location.reload();
+    } catch { /* sense connexió: es tornarà a mirar */ }
+  }
+  mirarVersio();
+  document.addEventListener('visibilitychange', mirarVersio);
+
   window.addEventListener('hashchange', render);
   let ampladaAnterior = window.innerWidth, resizeT = null;
   window.addEventListener('resize', () => {

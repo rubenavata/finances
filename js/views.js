@@ -14,6 +14,8 @@ const Views = (() => {
   const head = (t, sub = '') => `<header class="page-head"><h1>${t}</h1>${sub ? `<p>${sub}</p>` : ''}</header>`;
   const tile = (label, value, sub = '', cls = '') =>
     `<div class="tile ${cls}"><div class="tile-label">${label}</div><div class="tile-value">${value}</div>${sub ? `<div class="tile-sub">${sub}</div>` : ''}</div>`;
+  const icona = d => `<i class="accio" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></i>`;
+  const majuscula = t => t.charAt(0).toUpperCase() + t.slice(1);
   const empty = t => `<p class="empty">${t}</p>`;
   // Apartat plegat: el detall hi és, però només es veu si l'obres.
   const plega = (titol, cos, extra = '') => `<details class="plega"${extra}><summary><span class="plega-tit">${titol}</span><i class="plega-chev" aria-hidden="true"></i></summary><div class="plega-cos">${cos}</div></details>`;
@@ -209,12 +211,49 @@ const Views = (() => {
     return `<span class="${m.tipus === 'ingres' ? 'pos' : ''}">${signe}${esc(F.eur(+m.import))}</span>`;
   }
 
-  function movList(movs) {
-    return `<ul class="mov-list">${movs.map(m => `
-      <li><i class="ico" aria-hidden="true">${Xat.icona(m)}</i><span class="mov-date">${F.date(m.data).slice(0, 5)}</span>
-        <span class="mov-main"><span>${esc(catLabel(m))}</span>${m.nota ? `<span class="muted small">${esc(m.nota)}</span>` : ''}</span>
-        <span class="chip ${m.ambit}">${ambitLabel(m.ambit)}</span>
-        <span class="num">${importHTML(m)}</span></li>`).join('')}</ul>`;
+  // Un moviment, com a l'app del banc. Amb `accions` es pot tocar per veure'n el detall, editar-lo o esborrar-lo.
+  function filaMov(m, te, accions) {
+    const act = m.ambit === 'activitat', l = Fiscal.linia(m), ingres = m.tipus === 'ingres';
+    const titol = act && ingres ? nomClient(m.nota) : (m.nota || catLabel(m)).replace(/ · subscripció$/, '');
+    const pag = m.pagament === 'efectiu' ? ' · Efectiu' : m.pagament === 'targeta' ? ' · Targeta' : '';
+    const cap = `<i class="ico" aria-hidden="true">${Xat.icona(m)}</i>
+      <span class="mr-main"><span class="mr-tit">${esc(majuscula(titol))}</span><span class="mr-sub">${esc(catLabel(m))}${act ? ' · Avata' : ''}${pag}</span></span>
+      <span class="mr-imp">${importHTML(m)}${esCobrat(m) ? '' : '<em class="chip pendent">Pendent</em>'}</span>`;
+    if (!accions) return `<li><a class="mr" href="#moviments">${cap}</a></li>`;
+    const detall = !act ? '' : ingres
+      ? `<dt>IVA</dt><dd>${esc(F.eur(l.iva))}</dd>${l.ret ? `<dt>Retenció</dt><dd>${esc(F.eur(l.ret))}</dd>` : ''}<dt>Net per a tu</dt><dd class="pos">≈ ${esc(F.eur(l.base * (1 - te)))}</dd>`
+      : `<dt>IVA${m.deduible === false ? ' · no deduïble' : ''}</dt><dd>${esc(F.eur(l.iva))}</dd>`;
+    return `<li data-cerca="${esc(`${titol} ${m.nota || ''} ${catLabel(m)}`.toLowerCase())}"><details name="mov"><summary class="mr">${cap}</summary>
+      <div class="mr-det">
+        <dl class="kv">${m.nota && m.nota !== titol ? `<dt>Concepte</dt><dd>${esc(m.nota)}</dd>` : ''}<dt>Data</dt><dd>${F.date(m.data)}</dd>${detall}</dl>
+        <div class="actions start">
+          ${esCobrat(m) ? '' : `<button type="button" class="btn-primary" data-cobrar="${m.id}">Ja l’he cobrat</button>`}
+          <button type="button" class="btn-ghost" data-edit="${m.id}">Editar</button><button type="button" class="btn-ghost neg" data-del="${m.id}">Esborrar</button>
+        </div>
+      </div></details></li>`;
+  }
+
+  // Moviments agrupats per dia (ja ordenats): Avui, Ahir, dimarts 15 de desembre…
+  function perDies(movs, te, accions) {
+    const avui = F.today(), ahir = new Date(Date.parse(avui + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+    const dies = new Map();
+    movs.forEach(m => dies.set(m.data, [...(dies.get(m.data) || []), m]));
+    const nom = d => (d === avui ? 'Avui' : d === ahir ? 'Ahir' : F.year(d) === F.year(avui) ? F.dateLong(d).replace(/ del? \d{4}$/, '') : F.dateLong(d));
+    return [...dies].map(([d, ms]) => `<section class="dia"><h3>${esc(nom(d))}</h3><ul class="mov-rows">${ms.map(m => filaMov(m, te, accions)).join('')}</ul></section>`).join('');
+  }
+
+  // Els comptes com a targetes que es llisquen amb el dit
+  function targetesComptes(s, avui) {
+    const n = { compte: 0, inversio: 0 };
+    return `<div class="targetes">${s.actius.filter(a => ultim(a)).map(a => {
+      const sc = saldoCompte(s, a, avui), inv = a.tipus === 'inversio', u = sc.base;
+      const rend = inv && u.aportat > 0 ? (sc.valor - u.aportat) / u.aportat * 100 : null;
+      return `<a href="#patrimoni" class="targeta ${inv ? 'inv' : `t${n.compte++ % 3}`}">
+        <span class="t-cap"><span>${esc(a.nom)}</span>${a.operatiu ? '<em>Impostos</em>' : ''}</span>
+        <strong>${esc(F.eur(sc.valor))}</strong>
+        <span class="t-peu">${esc(a.entitat && a.entitat !== a.nom && !/TAE/i.test(a.entitat) ? a.entitat : inv ? 'Inversió' : 'Compte')}${rend != null ? `<b>${rend >= 0 ? '+' : ''}${esc(F.pct(rend))}</b>` : a.tae ? `<b>${esc(F.pct(a.tae))} TAE</b>` : ''}</span>
+      </a>`;
+    }).join('')}</div>`;
   }
 
   // ---------- RESUM ----------
@@ -271,11 +310,6 @@ const Views = (() => {
     const tancats = netMes.filter(x => !x.enCurs);
     const mitjanaNet = tancats.length ? tancats.reduce((a, x) => a + x.net, 0) / tancats.length : 0;
 
-    // Composició: on tens els diners
-    const dinersItems = [
-      ...s.actius.filter(a => ultim(a)).map(a => ({ label: a.nom, value: saldoCompte(s, a, avui).valor })),
-      { label: 'Et deuen clients (net)', value: p.cobrar.base, detall: p.cobrar.llista.map(m => `${nomClient(m.nota)}: ${F.eur(Fiscal.linia(m).base)}`).join('<br>') },
-    ];
     // On va el que factures aquest any (sense IVA)
     const anyAct = s.moviments.filter(m => m.ambit === 'activitat' && F.year(m.data) === y);
     const suma = arr => arr.reduce((a, m) => a + (+m.import || 0), 0);
@@ -361,25 +395,31 @@ const Views = (() => {
 
     const personalHTML = `
       ${items.length ? Charts.donut(items, { centre: F.eur0(totalMes), sub: 'aquest mes', aria: 'Despesa personal per categoria' }) : empty('Encara no hi ha despeses personals aquest mes. Digues-me-les i les afegeixo.')}
-      <p class="muted small">Mitjana dels 6 mesos anteriors: ${esc(F.eur0(mitjPers))}</p>
-      <h3 class="sub-h">Últims moviments</h3>
-      ${s.moviments.length ? movList(sorted(s.moviments).slice(0, 8)) : empty('Encara no hi ha moviments.')}
-      <a href="#moviments" class="link">Veure’ls tots</a>`;
+      <p class="muted small">Mitjana dels 6 mesos anteriors: ${esc(F.eur0(mitjPers))}</p>`;
 
     const serieP = seriePatrimoni(s);
 
     el.innerHTML = `
-      ${head('Resum', esc(F.dateLong(avui)))}
+      ${head('Hola, Ruben', esc(F.dateLong(avui).replace(/ del? \d{4}$/, '')))}
       ${heroMin('Líquid net total', esc(F.eur0(netCobrat)),
         `Ja sense impostos${pend.total ? ` · ${esc(F.eur0(pend.total))} apartats per a Hisenda` : ''}`,
         netCobrat < 0 ? 'neg' : '',
         serieP.length > 1 ? `<div class="hero-spark">${Charts.spark(serieP, { aria: 'Evolució del patrimoni' })}</div>` : '')}
 
+      <nav class="accions" aria-label="Accions ràpides">
+        <a href="#nova">${icona('M12 5v14M5 12h14')}<span>Apuntar</span></a>
+        <button type="button" data-ves-deutors ${p.cobrar.llista.length ? '' : 'disabled'}>${icona('M4 7h16v11H4zM4 11h16M8 15h3')}<span>Em deuen</span></button>
+        <button type="button" data-ves-subs>${icona('M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4')}<span>Subscripcions</span></button>
+        <button type="button" data-actualitza>${icona('M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6')}<span>Actualitzar</span></button>
+      </nav>
+
+      ${targetesComptes(s, avui)}
+
       ${p.cobrar.llista.length ? plega(`Et deuen <b>${esc(F.eur0(p.cobrar.base))}</b><span class="muted"> · ${p.cobrar.llista.length} ${p.cobrar.llista.length === 1 ? 'factura' : 'factures'}</span>`, deutorsHTML, ' data-deutors') : ''}
 
       <section class="card">
-        <h2>On tens els diners</h2>
-        ${Charts.donut(dinersItems, { centre: '', aria: 'On tens els diners' })}
+        <div class="card-head"><h2>Últims moviments</h2><a href="#moviments" class="link">Veure’ls tots</a></div>
+        ${s.moviments.length ? perDies(sorted(s.moviments).slice(0, 5), te, false) : empty('Encara no hi ha moviments.')}
       </section>
 
       <section class="card">
@@ -408,6 +448,12 @@ const Views = (() => {
         ${plega('Balanç i caixa de l’any', balançHTML)}
       </div>`;
 
+    el.querySelector('[data-ves-deutors]').addEventListener('click', () => {
+      const d = el.querySelector('[data-deutors]');
+      d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    el.querySelector('[data-ves-subs]').addEventListener('click', () => { ui.vesSubs = true; location.hash = 'moviments'; });
+    el.querySelector('[data-actualitza]').addEventListener('click', e => { e.currentTarget.disabled = true; e.currentTarget.classList.add('gira'); ctx.sincronitzar(); });
 
     // Qui et deu: desplegar la llista i marcar com a cobrada
     const tog = el.querySelector('[data-toggle-deutors]');
@@ -435,10 +481,27 @@ const Views = (() => {
     const opt = (v, t, sel) => `<option value="${v}" ${sel === v ? 'selected' : ''}>${t}</option>`;
     const fa = ui.formAnterior || { ambit: 'personal', tipus: 'despesa', data: avui };
 
+    const segment = (camp, nom, ops) => `<div class="seg" role="group" aria-label="${nom}">${ops.map(([v, t]) => `<label><input type="radio" name="f-${camp}" data-f="${camp}" value="${v}" ${f[camp] === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+    const part = tot.i + tot.d > 0 ? tot.i / (tot.i + tot.d) * 100 : 0;
+
     el.innerHTML = `
       ${head('Moviments')}
-      <a href="#nova" class="btn-primary block nova-link">＋ Apuntar al xat</a>
-      <details class="plega afegir" data-form-mov${ui.formObert ? ' open' : ''}><summary><span class="plega-tit">＋ Afegir un moviment</span><i class="plega-chev" aria-hidden="true"></i></summary><div class="plega-cos">
+      <section class="card entra-surt">
+        <div class="card-head"><select data-f="mes" aria-label="Mes">${opt('tots', 'Tot el temps', f.mes)}${mesos.map(k => opt(k, esc(majuscula(F.monthName(k))), f.mes)).join('')}</select></div>
+        <div class="es-xifres"><div><span>Entra</span><strong class="pos">${esc(F.eur0(tot.i))}</strong></div><div><span>Surt</span><strong>${esc(F.eur0(tot.d))}</strong></div></div>
+        <div class="es-barra" aria-hidden="true"><i style="width:${part.toFixed(1)}%"></i></div>
+      </section>
+      <div class="filtres">
+        <input type="search" data-cerca-mov placeholder="Buscar client, botiga o categoria" aria-label="Buscar">
+        ${segment('tipus', 'Tipus', [['tots', 'Tot'], ['ingres', 'Entrades'], ['despesa', 'Sortides']])}
+        ${segment('ambit', 'Àmbit', [['tots', 'Tot'], ['personal', 'Personal'], ['activitat', 'Avata']])}
+      </div>
+      <section class="card llista-mov">
+        ${llista.length ? perDies(llista, te, true) : empty('No hi ha moviments amb aquests filtres.')}
+        <p class="empty" data-res hidden>No he trobat cap moviment.</p>
+      </section>
+      <div class="plegats">
+      <details class="plega afegir" data-form-mov${ui.formObert ? ' open' : ''}><summary><span class="plega-tit">Afegir amb tots els detalls</span><i class="plega-chev" aria-hidden="true"></i></summary><div class="plega-cos">
       <form id="mf" class="form" autocomplete="off" novalidate>
         <input type="hidden" name="id">
         <div class="seg" role="group" aria-label="Àmbit">
@@ -466,7 +529,7 @@ const Views = (() => {
       </form>
       </div></details>
 
-      <details class="plega"><summary><span class="plega-tit">Subscripcions <b>${esc(F.eur0(subsMensual(s)))}/mes</b></span><i class="plega-chev" aria-hidden="true"></i></summary><div class="plega-cos">
+      <details class="plega" data-subs><summary><span class="plega-tit">Subscripcions <b>${esc(F.eur0(subsMensual(s)))}/mes</b></span><i class="plega-chev" aria-hidden="true"></i></summary><div class="plega-cos">
         <div class="subs-grid">
           <div>${Charts.donut((s.subscripcions || []).filter(x => x.actiu !== false).map(x => ({ label: x.nom, value: x.import })), { sub: 'al mes', aria: 'Subscripcions', mida: 170 })}</div>
           <div>
@@ -486,38 +549,13 @@ const Views = (() => {
         </div>
       </div></details>
 
-      <section class="card">
-        <div class="filtres">
-          <select data-f="mes" aria-label="Mes">${opt('tots', 'Tot', f.mes)}${mesos.map(k => opt(k, esc(F.monthLabel(k)), f.mes)).join('')}</select>
-          <select data-f="ambit" aria-label="Àmbit">${opt('tots', 'Tot', f.ambit)}${opt('personal', 'Personal', f.ambit)}${opt('activitat', 'Avata', f.ambit)}</select>
-          <select data-f="tipus" aria-label="Tipus">${opt('tots', 'Tot', f.tipus)}${opt('ingres', 'Entrades', f.tipus)}${opt('despesa', 'Sortides', f.tipus)}</select>
-        </div>
-        <p class="totals-min">Entra <b class="pos">${esc(F.eur0(tot.i))}</b> · Surt <b>${esc(F.eur0(tot.d))}</b></p>
-        ${llista.length ? `<ul class="mov-rows">${llista.map(m => {
-            const act = m.ambit === 'activitat', l = Fiscal.linia(m);
-            // El detall fiscal només surt en tocar el moviment
-            const detall = !act ? '' : m.tipus === 'ingres'
-              ? `IVA ${F.eur(l.iva)} · ret. ${F.eur(l.ret)}<br>Net real ≈ ${F.eur(l.base * (1 - te))}`
-              : `IVA ${F.eur(l.iva)}${m.deduible === false ? ' · no deduïble' : ''}`;
-            const titol = act && m.tipus === 'ingres' ? nomClient(m.nota) : (m.nota || catLabel(m)).replace(/ · subscripció$/, '');
-            return `<li ${detall ? `data-tip="${esc(`<b>${esc(m.nota || catLabel(m))}</b><br>${detall}`)}"` : ''}>
-              <i class="ico" aria-hidden="true">${Xat.icona(m)}</i>
-              <div class="mr-main">
-                <span class="mr-tit">${esc(titol)}</span>
-                <span class="mr-sub">${F.date(m.data).slice(0, 5)} · ${esc(catLabel(m))}${act ? ' · Avata' : ''}${m.pagament === 'efectiu' ? ' · Efectiu' : m.pagament === 'targeta' ? ' · Targeta' : ''}</span>
-                ${esCobrat(m) ? '' : `<button type="button" class="chip pendent" data-cobrar="${m.id}" title="Marcar com a cobrada avui">Pendent · ja l’he cobrat</button>`}
-              </div>
-              <div class="mr-imp">${importHTML(m)}</div>
-              <div class="mr-acc"><button type="button" class="btn-icon" data-edit="${m.id}" title="Editar">✎</button><button type="button" class="btn-icon" data-del="${m.id}" title="Esborrar">✕</button></div>
-            </li>`;
-          }).join('')}</ul>` : empty('No hi ha moviments amb aquests filtres.')}
-      </section>
       ${plega('Importar, exportar i actualitzar', `<div class="actions start">
           <button type="button" class="btn-ghost" data-sync>Actualitzar dades</button>
           <label class="btn-ghost">Importar CSV<input type="file" accept=".csv,text/csv" data-import hidden></label>
           <button type="button" class="btn-ghost" data-export>Exportar CSV</button>
         </div>
-        <p class="muted small">Les dades s’actualitzen soles en obrir l’app. A Avata Studio, l’import és la base imposable (sense IVA).</p>`)}`;
+        <p class="muted small">Les dades s’actualitzen soles en obrir l’app. A Avata Studio, l’import és la base imposable (sense IVA).</p>`)}
+      </div>`;
 
     const form = el.querySelector('#mf'), pv = el.querySelector('[data-preview]');
     const val = n => form.querySelector(`[name="${n}"]:checked`)?.value;
@@ -625,6 +663,19 @@ const Views = (() => {
       }
     });
 
+    // Buscador: amaga el que no hi coincideix, sense redibuixar
+    el.querySelector('[data-cerca-mov]').addEventListener('input', e => {
+      const q = e.target.value.trim().toLowerCase();
+      el.querySelectorAll('[data-cerca]').forEach(li => { li.hidden = !!q && !li.dataset.cerca.includes(q); });
+      el.querySelectorAll('.dia').forEach(d => { d.hidden = !d.querySelector('li:not([hidden])'); });
+      el.querySelector('[data-res]').hidden = !llista.length || !!el.querySelector('.dia:not([hidden])');
+    });
+    if (ui.vesSubs) {
+      ui.vesSubs = false;
+      const d = el.querySelector('[data-subs]');
+      d.open = true; setTimeout(() => d.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+    }
+
     el.querySelectorAll('[data-f]').forEach(sel => sel.addEventListener('change', () => { f[sel.dataset.f] = sel.value; ctx.render(); }));
 
     el.querySelector('[data-import]').addEventListener('change', async e => {
@@ -687,16 +738,12 @@ const Views = (() => {
   function patrimoniView(el, ctx) {
     const s = Store.state, avui = F.today(), p = patrimoni(s), serie = seriePatrimoni(s);
     el.innerHTML = `
-      ${head('Patrimoni')}
+      ${head('Comptes')}
       ${heroMin('Tot el que tens', esc(F.eur0(p.total)),
         p.invValor ? `Inversions ${p.rend >= 0 ? '+' : ''}${esc(F.pct(p.rendPct))} des que hi vas posar diners` : 'Comptes i inversions, abans d’impostos',
         '', serie.length > 1 ? `<div class="hero-spark">${Charts.spark(serie, { aria: 'Evolució del patrimoni' })}</div>` : '')}
-      <section class="card">
-        <h2>Com està repartit</h2>
-        ${Charts.donut(s.actius.filter(a => ultim(a)).map(a => ({ label: a.nom, value: saldoCompte(s, a, avui).valor })), { centre: '', aria: 'Repartiment del patrimoni' })}
-      </section>
-      <div class="plegats">
-        ${s.actius.map(a => plega(`${esc(a.nom)} <b>${ultim(a) ? esc(F.eur0(saldoCompte(s, a, avui).valor)) : '—'}</b>`, actiuCard(a, avui))).join('')}
+      <div class="plegats comptes">
+        ${s.actius.map(a => plega(`<i class="ico" aria-hidden="true">${a.tipus === 'inversio' ? '📈' : a.operatiu ? '🏛️' : '🏦'}</i><span class="pc-nom">${esc(a.nom)}<small>${a.tipus === 'inversio' ? 'Inversió' : a.operatiu ? 'Cobraments i impostos' : 'Compte'}</small></span><b>${ultim(a) ? esc(F.eur0(saldoCompte(s, a, avui).valor)) : '—'}</b>`, actiuCard(a, avui))).join('')}
         ${plega('＋ Afegir un compte o una inversió', `
         <form id="af" class="snap" novalidate>
           <label>Nom<input name="nom" required placeholder="Ex.: Compte corrent"></label>
@@ -704,7 +751,11 @@ const Views = (() => {
           <label>Tipus<select name="tipus"><option value="compte">Líquid (compte)</option><option value="inversio">Inversió</option></select></label>
           <button class="btn-primary">Afegir</button>
         </form>`)}
-      </div>`;
+      </div>
+      <section class="card">
+        <h2>Com està repartit</h2>
+        ${Charts.donut(s.actius.filter(a => ultim(a)).map(a => ({ label: a.nom, value: saldoCompte(s, a, avui).valor })), { centre: '', aria: 'Repartiment del patrimoni' })}
+      </section>`;
 
     el.querySelectorAll('[data-snap]').forEach(form => form.addEventListener('submit', async e => {
       e.preventDefault();
@@ -751,6 +802,15 @@ const Views = (() => {
         await ctx.save(); ctx.render();
       }
     });
+  }
+
+  // Barra: quant del pròxim pagament ja tens al compte d'on cobra Hisenda
+  function cobertura(s, importe, avui) {
+    const op = s.actius.find(a => a.operatiu), sc = op && saldoCompte(s, op, avui);
+    if (!sc || !(importe > 0)) return '';
+    const pct = Math.max(0, Math.min(100, sc.valor / importe * 100)), falta = importe - sc.valor;
+    return `<div class="cobertura ${falta > 0 ? 'falta' : ''}"><div class="es-barra"><i style="width:${pct.toFixed(1)}%"></i></div>
+      <p>${falta > 0 ? `Al ${esc(op.nom)} et falten ${esc(F.eur0(falta))}` : `✓ Ja ho tens al ${esc(op.nom)}`}</p></div>`;
   }
 
   // ---------- FISCAL ----------
@@ -827,9 +887,9 @@ const Views = (() => {
       </section>`;
 
     el.innerHTML = `
-      ${head('Fiscal')}
+      ${head('Hisenda')}
       ${seguent ? heroMin(`Pròxim pagament a Hisenda · T${seguent.q}`, esc(F.eur0(seguent.import)),
-        `${seguent.estat === 'en-curs' ? 'Previsió' : 'A pagar'} fins al ${esc(seguent.termini)} · IVA i IRPF`, 'warn') : heroMin('Hisenda', 'Tot pagat', `Any ${y}`)}
+        `${seguent.estat === 'en-curs' ? 'Previsió' : 'A pagar'} fins al ${esc(seguent.termini)} · IVA i IRPF`, 'warn', y === yAvui ? cobertura(s, seguent.import, avui) : '') : heroMin('Hisenda', 'Tot pagat', `Any ${y}`)}
       <div class="toolbar">
         <select data-any aria-label="Any">${anys.map(a => `<option value="${a}" ${a === y ? 'selected' : ''}>${a}</option>`).join('')}</select>
         <span class="spacer"></span>
@@ -900,6 +960,9 @@ const Views = (() => {
           <div class="actions wide"><button class="btn-primary">Desar ajustos</button></div>
         </form>
       </section>
+      <section class="card">
+        <label class="interruptor"><span><b>Sorollets</b><small>En tocar botons i en desar, en aquest dispositiu</small></span><input type="checkbox" role="switch" data-sons ${Sons.actiu() ? 'checked' : ''}></label>
+      </section>
       <div class="grid-2">
         <section class="card">
           <h2>Contrasenya</h2>
@@ -923,7 +986,8 @@ const Views = (() => {
             <label class="btn-ghost">Restaurar una còpia<input type="file" accept=".json,application/json" data-restore hidden></label>
           </div>
           <hr>
-          <h2 class="neg">Aquest dispositiu</h2>
+          <h2>Aquest dispositiu</h2>
+          <button type="button" class="btn-ghost" data-bloqueja>Bloquejar ara</button>
           <p class="muted">Esborra el codi d’accés d’aquest dispositiu (per exemple, si el perds o el deixes). Les dades continuen al núvol i als altres dispositius.</p>
           <button type="button" class="btn-danger" data-wipe>Desconnectar aquest dispositiu</button>
         </section>
@@ -969,6 +1033,9 @@ const Views = (() => {
       try { await Store.restore(await readFile(file)); ctx.lock('Còpia restaurada. Entra amb la contrasenya de la còpia (si és diferent, torna a connectar aquest dispositiu).'); }
       catch (err) { ctx.toast(err.message, 'err'); }
     });
+
+    el.querySelector('[data-sons]').addEventListener('change', e => { Sons.posa(e.target.checked); Sons.toca('be'); });
+    el.querySelector('[data-bloqueja]').addEventListener('click', () => ctx.lock('', true));
 
     el.querySelector('[data-wipe]').addEventListener('click', () => {
       if (!confirm('Vols desconnectar aquest dispositiu? Per tornar a entrar caldrà el codi d’accés de GitHub.')) return;
